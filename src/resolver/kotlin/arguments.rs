@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 mod types;
 pub(super) use types::*;
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 struct ArgumentBinding {
@@ -68,7 +68,29 @@ struct ArgumentTypes {
 #[derive(Default)]
 pub(super) struct CallArgumentEvidence {
     pub(super) inferred: OnceCell<Rc<Vec<CallArgumentFact>>>,
+    inference_active: Cell<bool>,
     bindings: RefCell<HashMap<usize, Rc<BindingPlan>>>,
+}
+
+pub(super) struct ArgumentInferenceGuard<'a> {
+    active: &'a Cell<bool>,
+}
+
+impl Drop for ArgumentInferenceGuard<'_> {
+    fn drop(&mut self) {
+        self.active.set(false);
+    }
+}
+
+impl CallArgumentEvidence {
+    pub(super) fn begin_inference(&self) -> Option<ArgumentInferenceGuard<'_>> {
+        if self.inference_active.replace(true) {
+            return None;
+        }
+        Some(ArgumentInferenceGuard {
+            active: &self.inference_active,
+        })
+    }
 }
 
 pub(super) struct CallArguments<'a> {

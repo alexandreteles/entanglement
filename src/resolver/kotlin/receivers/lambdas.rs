@@ -117,10 +117,13 @@ impl Index<'_> {
         let parameter = arguments.bind(signature).lambda_parameter(argument)?;
         let type_name = parameter.type_name.as_deref()?;
         let inferred = self.infer_argument_return_types(file, reference, arguments);
-        let typed = arguments.with_inferred(&inferred);
+        let inferred_arguments = inferred
+            .as_ref()
+            .map(|inferred| arguments.with_inferred(inferred));
+        let arguments = inferred_arguments.as_ref().unwrap_or(arguments);
         Some(substitute_type_name(
             type_name,
-            typed.bind(signature).substitutions(),
+            arguments.bind(signature).substitutions(),
         ))
     }
 

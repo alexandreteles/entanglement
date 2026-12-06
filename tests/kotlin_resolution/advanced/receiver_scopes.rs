@@ -204,3 +204,32 @@ fn nested_lambda_it_inference_selects_members_of_the_inner_parameter_type() {
         "outerCall",
     );
 }
+
+#[test]
+fn callable_parameter_lambdas_do_not_reenter_argument_inference() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    let trigger = concat!(
+        "package client\n",
+        "fun trailing(gate: Gate) = gate { outer(inner { leaf() }) }\n",
+        "fun parenthesized(gate: Gate) = gate({ outer(inner()) })\n",
+    );
+    write(&root.join("src/main/kotlin/client/Trigger.kt"), trigger);
+    write(
+        &root.join("src/main/kotlin/client/Healthy.kt"),
+        "package client\nfun healthy() = 1\n",
+    );
+
+    let project = report(&run(&root, "repo", None));
+    let trigger_file = file(&project, "/client/Trigger.kt");
+    for needle in ["inner {", "inner()"] {
+        assert_ne!(
+            ref_at(trigger_file, trigger, needle, 0)["resolution"]["status"],
+            "exact"
+        );
+    }
+    assert_eq!(
+        function(file(&project, "/client/Healthy.kt"), "healthy")["name"],
+        "healthy"
+    );
+}

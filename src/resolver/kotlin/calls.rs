@@ -33,12 +33,11 @@ impl Index<'_> {
         file: usize,
         reference: &Reference,
         arguments: &CallArguments<'_>,
-    ) -> Rc<Vec<CallArgumentFact>> {
+    ) -> Option<Rc<Vec<CallArgumentFact>>> {
         if let Some(inferred) = arguments.evidence.inferred.get() {
-            return Rc::clone(inferred);
+            return Some(Rc::clone(inferred));
         }
-        // Publish only completed inference. Recursive lookups never observe
-        // an in-progress sentinel or hold a mutable cache borrow.
+        let _inference = arguments.evidence.begin_inference()?;
         let mut inferred = arguments.arguments.to_vec();
         let source = self
             .snapshot
@@ -55,7 +54,7 @@ impl Index<'_> {
         }
         let inferred = Rc::new(inferred);
         let _ = arguments.evidence.inferred.set(Rc::clone(&inferred));
-        inferred
+        Some(inferred)
     }
 
     pub(super) fn infer_identifier_argument(
@@ -138,10 +137,14 @@ impl Index<'_> {
         let signature = candidate.signature()?;
         let arguments = self.call_arguments(file, reference.context_id, call);
         let inferred = self.infer_argument_return_types(file, reference, &arguments);
-        let typed = arguments.with_inferred(&inferred);
-        let bound = typed.bind(signature);
-        let substitutions = bound.substitutions();
-        let return_type = substitute_type_name(signature.return_type.as_deref()?, substitutions);
+        let inferred_arguments = inferred
+            .as_ref()
+            .map(|inferred| arguments.with_inferred(inferred));
+        let arguments = inferred_arguments.as_ref().unwrap_or(&arguments);
+        let return_type = substitute_type_name(
+            signature.return_type.as_deref()?,
+            arguments.bind(signature).substitutions(),
+        );
         Some(
             self.canonicalize_type_in_context(candidate.file, candidate.context_id, &return_type)
                 .unwrap_or(return_type),
@@ -175,7 +178,10 @@ impl Index<'_> {
         };
         let arguments = self.call_arguments(file, reference.context_id, call);
         let inferred = self.infer_argument_return_types(file, reference, &arguments);
-        let arguments = arguments.with_inferred(&inferred);
+        let inferred_arguments = inferred
+            .as_ref()
+            .map(|inferred| arguments.with_inferred(inferred));
+        let arguments = inferred_arguments.as_ref().unwrap_or(&arguments);
         candidates
             .iter()
             .copied()
@@ -185,7 +191,7 @@ impl Index<'_> {
                     return false;
                 }
                 if reference.kind == ReferenceKind::Call && is_type_declaration(candidate) {
-                    return self.type_constructor_matches(candidate, &arguments);
+                    return self.type_constructor_matches(candidate, arguments);
                 }
                 let Some(signature) = self.candidates[*index].signature() else {
                     return true;
