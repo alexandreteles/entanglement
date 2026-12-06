@@ -20,9 +20,12 @@ impl Index<'_> {
         };
         let arguments = self.call_arguments(file, reference.context_id, call);
         let inferred = self.infer_argument_return_types(file, reference, &arguments);
-        let arguments = arguments.with_inferred(&inferred);
+        let inferred_arguments = inferred
+            .as_ref()
+            .map(|inferred| arguments.with_inferred(inferred));
+        let arguments = inferred_arguments.as_ref().unwrap_or(&arguments);
         if let Some(range) = constructor_execution.and_then(|execution| {
-            self.selected_constructor_range(constructor_class, execution, &arguments)
+            self.selected_constructor_range(constructor_class, execution, arguments)
         }) {
             return vec![range];
         }
