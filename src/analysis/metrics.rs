@@ -7,9 +7,9 @@ use crate::metrics::{
     halstead::{HalsteadMetrics, HalsteadToken},
     maintainability::MaintainabilityIndex,
 };
-use crate::model::ComplexityContribution;
+use crate::model::{ComplexityContribution, FunctionAnalysis};
 
-use super::facts::TreeSummary;
+use super::facts::{TreeSummary, inside_any};
 
 pub(super) struct LanguageMetrics {
     parents: HashMap<usize, Option<usize>>,
@@ -17,17 +17,6 @@ pub(super) struct LanguageMetrics {
     assigned_tokens: Vec<Vec<HalsteadToken>>,
     cognitive: Option<Vec<(usize, Vec<ComplexityContribution>)>>,
     selection: Selection,
-}
-
-pub(super) struct FunctionMetrics {
-    pub cyclomatic_complexity: usize,
-    pub cyclomatic_for_file: usize,
-    pub cyclomatic_density: f64,
-    pub contributions: Vec<ComplexityContribution>,
-    pub cognitive_complexity: usize,
-    pub cognitive_contributions: Vec<ComplexityContribution>,
-    pub halstead: HalsteadMetrics,
-    pub maintainability_index: Option<MaintainabilityIndex>,
 }
 
 impl LanguageMetrics {
@@ -68,12 +57,12 @@ impl LanguageMetrics {
 
     pub(super) fn for_function(
         &self,
-        function: &FunctionScope,
+        function: FunctionScope,
         index: usize,
         nloc: usize,
-    ) -> FunctionMetrics {
+    ) -> (usize, FunctionAnalysis) {
         let (cyclomatic_for_file, cyclomatic_complexity, contributions) = cyclomatic_metrics(
-            function,
+            &function,
             index,
             &self.assigned_events,
             &self.parents,
@@ -94,9 +83,12 @@ impl LanguageMetrics {
             .cloned()
             .unwrap_or_default();
 
-        FunctionMetrics {
+        let analysis = FunctionAnalysis {
+            name: function.name,
+            start_byte: function.range.start,
+            end_byte: function.range.end,
+            nloc,
             cyclomatic_complexity,
-            cyclomatic_for_file,
             cyclomatic_density: if self.selection.needs_density() {
                 cyclomatic::density(cyclomatic_for_file, nloc)
             } else {
@@ -105,11 +97,12 @@ impl LanguageMetrics {
             contributions,
             cognitive_complexity,
             cognitive_contributions,
-            halstead,
             maintainability_index: self.selection.needs_mi().then(|| {
                 MaintainabilityIndex::calculate(halstead_volume, cyclomatic_for_file, nloc)
             }),
-        }
+            halstead,
+        };
+        (cyclomatic_for_file, analysis)
     }
 }
 
@@ -232,10 +225,4 @@ fn halstead_metrics(
         HalsteadMetrics::default()
     };
     (volume, metrics)
-}
-
-fn inside_any(range: std::ops::Range<usize>, excluded: &[std::ops::Range<usize>]) -> bool {
-    excluded
-        .iter()
-        .any(|item| item.start <= range.start && range.end <= item.end)
 }

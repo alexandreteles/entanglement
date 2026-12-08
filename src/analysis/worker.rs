@@ -80,24 +80,26 @@ impl Worker {
                 tree = self.parse_tree(&choice, &bytes, &[], None)?;
             }
         }
-        let mut active = HashSet::from([(choice.id.clone(), 0, source.len())]);
-        let mut next_node_id = 0;
-        let mut next_context_id = 0;
+        let mut state = injections::TraversalState {
+            active: HashSet::from([(choice.id.clone(), 0, source.len())]),
+            next_node_id: 0,
+            next_context_id: 0,
+            old_trees,
+        };
         let (injections, summaries) = self.analyze_layer(
-            &choice,
-            &tree,
-            &source,
-            0..source.len(),
-            &ModulePath::default(),
-            None,
-            None,
-            choice.id.clone(),
-            None,
-            &mut active,
-            &mut next_node_id,
-            &mut next_context_id,
-            &mut old_trees,
-            0,
+            injections::LayerInput {
+                choice: &choice,
+                tree: &tree,
+                source: &source,
+                owner_range: 0..source.len(),
+                inherited_module: &ModulePath::default(),
+                inherited_scope: None,
+                inherited_context: None,
+                metric_id: choice.id.clone(),
+                fragment: None,
+                depth: 0,
+            },
+            &mut state,
         )?;
         let mut facts = facts::build_facts(
             path,

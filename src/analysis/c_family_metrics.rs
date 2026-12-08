@@ -4,7 +4,6 @@ use crate::languages::c_family::{
     project::{FileView, Project, Replacement, projection::Projection},
 };
 use crate::metrics::selection::Metric;
-use crate::model::ModulePath;
 use std::collections::BTreeMap;
 
 fn replacements<'a>(views: impl Iterator<Item = &'a FileView>) -> Vec<Replacement> {
@@ -86,26 +85,8 @@ pub(super) fn recover(
         worker.selection.needs_halstead(),
         &mut captured,
     );
-    let summary = facts::summary(
-        &choice,
-        captured,
-        facts::SummaryContext {
-            semantic_context: 0,
-            metric_id: choice.id.clone(),
-            excluded: vec![],
-            inherited_module: &ModulePath::default(),
-            owner_range: &range,
-            inherited_scope: None,
-        },
-    );
-    let mut updated = facts::build_facts(
-        &file.facts.path,
-        raw,
-        &choice,
-        vec![summary],
-        &[],
-        worker.selection,
-    );
+    let mut updated =
+        facts::rebuild_single_layer(&file.facts.path, raw, &choice, captured, worker.selection);
     updated.target = file.facts.target.clone();
     updated.aliases = file.facts.aliases.clone();
     file.facts = updated;

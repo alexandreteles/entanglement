@@ -51,11 +51,24 @@ struct LayerContext<'a> {
     depth: usize,
 }
 
-struct TraversalState<'a> {
-    active: &'a mut HashSet<(String, usize, usize)>,
-    next_node_id: &'a mut usize,
-    next_context_id: &'a mut usize,
-    old_trees: &'a mut BTreeMap<TreeKey, Tree>,
+pub(super) struct LayerInput<'a> {
+    pub(super) choice: &'a LanguageChoice,
+    pub(super) tree: &'a Tree,
+    pub(super) source: &'a [u8],
+    pub(super) owner_range: Range<usize>,
+    pub(super) inherited_module: &'a ModulePath,
+    pub(super) inherited_scope: Option<Range<usize>>,
+    pub(super) inherited_context: Option<usize>,
+    pub(super) metric_id: String,
+    pub(super) fragment: Option<crate::languages::CapturedTree>,
+    pub(super) depth: usize,
+}
+
+pub(super) struct TraversalState {
+    pub(super) active: HashSet<(String, usize, usize)>,
+    pub(super) next_node_id: usize,
+    pub(super) next_context_id: usize,
+    pub(super) old_trees: BTreeMap<TreeKey, Tree>,
 }
 
 pub(super) fn collect_injection_analysis(
@@ -74,27 +87,26 @@ pub(super) fn collect_injection_analysis(
 }
 
 impl Worker {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn analyze_layer(
         &mut self,
-        choice: &LanguageChoice,
-        tree: &Tree,
-        source: &[u8],
-        owner_range: Range<usize>,
-        inherited_module: &ModulePath,
-        inherited_scope: Option<Range<usize>>,
-        inherited_context: Option<usize>,
-        metric_id: String,
-        fragment: Option<crate::languages::CapturedTree>,
-        active: &mut HashSet<(String, usize, usize)>,
-        next_node_id: &mut usize,
-        next_context_id: &mut usize,
-        old_trees: &mut BTreeMap<TreeKey, Tree>,
-        depth: usize,
+        input: LayerInput<'_>,
+        state: &mut TraversalState,
     ) -> Result<(Vec<ParsedInjection>, Vec<TreeSummary>)> {
+        let LayerInput {
+            choice,
+            tree,
+            source,
+            owner_range,
+            inherited_module,
+            inherited_scope,
+            inherited_context,
+            metric_id,
+            fragment,
+            depth,
+        } = input;
         let context_id = inherited_context.unwrap_or_else(|| {
-            let id = *next_context_id;
-            *next_context_id += 1;
+            let id = state.next_context_id;
+            state.next_context_id += 1;
             id
         });
         let fragment_errors = fragment
@@ -117,7 +129,7 @@ impl Worker {
                 captured.facts.semantic.structure_errors = errors;
             }
         }
-        remap_node_ids(&mut captured, next_node_id);
+        remap_node_ids(&mut captured, &mut state.next_node_id);
         let requests = self.injection_requests(std::mem::take(&mut captured.injections))?;
         let excluded = excluded_ranges(&requests);
         let child_contexts = injection_contexts(
@@ -148,15 +160,9 @@ impl Worker {
             metric_id: &metric_id,
             depth,
         };
-        let mut state = TraversalState {
-            active,
-            next_node_id,
-            next_context_id,
-            old_trees,
-        };
         for (request, context) in requests.into_iter().zip(child_contexts) {
             let (injection, child_summaries) =
-                self.analyze_injection(request, context, &layer, &mut summaries[0], &mut state)?;
+                self.analyze_injection(request, context, &layer, &mut summaries[0], state)?;
             summaries.extend(child_summaries);
             injections.push(injection);
         }
@@ -170,14 +176,14 @@ impl Worker {
         context: InjectionContext,
         layer: &LayerContext<'_>,
         host_summary: &mut TreeSummary,
-        state: &mut TraversalState<'_>,
+        state: &mut TraversalState,
     ) -> Result<(ParsedInjection, Vec<TreeSummary>)> {
         let Some(child_choice) = self.registry.select_injection(&request.language)? else {
             return Ok((pending_injection(request, None), Vec::new()));
         };
         let child_id = child_choice.id.clone();
         let key = (child_id.clone(), request.range.start, request.range.end);
-        if !can_analyze_injection(layer, &request, &key, state.active) {
+        if !can_analyze_injection(layer, &request, &key, &state.active) {
             return Ok((pending_injection(request, Some(child_id)), Vec::new()));
         }
         let included_ranges = injection_ranges(layer.tree, &request);
@@ -211,31 +217,31 @@ impl Worker {
         } else {
             None
         };
+        let inherited_context = (request.inherit_context
+            && child_choice.resolution_family == layer.choice.resolution_family
+            && match (
+                child_choice.file_module_rules,
+                layer.choice.file_module_rules,
+            ) {
+                (Some(child), Some(host)) => std::ptr::eq(child, host),
+                (None, None) => true,
+                _ => false,
+            })
+        .then_some(layer.context_id);
         let (children, mut child_summaries) = self.analyze_layer(
-            &child_choice,
-            &child_tree,
-            layer.source,
-            request.range.clone(),
-            &context.module,
-            context.scope,
-            (request.inherit_context
-                && child_choice.resolution_family == layer.choice.resolution_family
-                && match (
-                    child_choice.file_module_rules,
-                    layer.choice.file_module_rules,
-                ) {
-                    (Some(child), Some(host)) => std::ptr::eq(child, host),
-                    (None, None) => true,
-                    _ => false,
-                })
-            .then_some(layer.context_id),
-            child_metric_id,
-            fragment,
-            &mut *state.active,
-            &mut *state.next_node_id,
-            &mut *state.next_context_id,
-            &mut *state.old_trees,
-            layer.depth + 1,
+            LayerInput {
+                choice: &child_choice,
+                tree: &child_tree,
+                source: layer.source,
+                owner_range: request.range.clone(),
+                inherited_module: &context.module,
+                inherited_scope: context.scope,
+                inherited_context,
+                metric_id: child_metric_id,
+                fragment,
+                depth: layer.depth + 1,
+            },
+            state,
         )?;
         state.active.remove(&key);
         child_summaries[0].add_serialized_bindings(request.serialized_bindings);

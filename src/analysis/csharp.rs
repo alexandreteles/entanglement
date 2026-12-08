@@ -93,25 +93,11 @@ pub(super) fn prepare(
             physical.add(&tree, captured);
         }
         physical.directives(&lines, original);
-        let range = 0..file.facts.source.len();
-        let summary = facts::summary(
-            &choice,
-            physical.captured,
-            facts::SummaryContext {
-                semantic_context: 0,
-                metric_id: choice.id.clone(),
-                excluded: vec![],
-                inherited_module: &crate::model::ModulePath::default(),
-                owner_range: &range,
-                inherited_scope: None,
-            },
-        );
-        file.facts.analysis = facts::build_facts(
+        file.facts.analysis = facts::rebuild_single_layer(
             &file.facts.path,
             file.facts.source.clone(),
             &choice,
-            vec![summary],
-            &[],
+            physical.captured,
             selection,
         )
         .analysis;
