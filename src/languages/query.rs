@@ -14,6 +14,8 @@ use crate::metrics::{SyntaxEvent, SyntaxRole, cyclomatic::FunctionScope, halstea
 
 use super::InjectionRequest;
 
+pub(crate) use tokens::TokenRules;
+
 /// A compiled analysis query with the common capture conventions indexed once.
 pub(crate) struct QueryAnalyzer {
     query: Query,
@@ -25,6 +27,7 @@ pub(crate) struct QueryAnalyzer {
     injection_language: Option<u32>,
     injection_host: Option<u32>,
     injection_patterns: HashMap<usize, InjectionProperties>,
+    token_rules: TokenRules,
 }
 
 #[derive(Clone)]
@@ -150,7 +153,13 @@ impl QueryAnalyzer {
             injection_patterns,
             roles,
             query,
+            token_rules: TokenRules::default(),
         })
+    }
+
+    pub(crate) fn with_token_rules(mut self, rules: TokenRules) -> Self {
+        self.token_rules = rules;
+        self
     }
 
     /// Find a capture ID for a language adapter without exposing the compiled query.
@@ -208,7 +217,7 @@ impl QueryAnalyzer {
             facts.record_injections(self, query_match.pattern_index, captures, source);
             on_match(query_match.pattern_index, captures, source);
         }
-        facts.finish(root, source, include_tokens, included);
+        facts.finish(root, source, include_tokens, included, self.token_rules);
         facts
     }
 
@@ -225,11 +234,12 @@ impl QueryFacts {
         source: &[u8],
         include_tokens: bool,
         included: &[tree_sitter::Range],
+        token_rules: TokenRules,
     ) {
         self.deduplicate();
         injections::merge(&mut self.injections);
         if include_tokens {
-            self.tokens = tokens::capture(root, source, included);
+            self.tokens = tokens::capture(root, source, included, token_rules);
             let comments = self
                 .events
                 .iter()

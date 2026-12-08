@@ -4,13 +4,17 @@ use crate::Result;
 use crate::languages::{CapturedTree, LanguageHandler};
 use crate::metrics::cyclomatic::FunctionScope;
 
-use super::super::query::QueryAnalyzer;
+use super::super::query::{QueryAnalyzer, TokenRules};
 use super::facts::{CaptureFacts, Captures};
 
 mod injections;
 mod scopes;
 mod semantics;
-mod tokens;
+
+const ASTRO_TOKEN_RULES: TokenRules = TokenRules {
+    skip_kinds: &["cdata", "raw_text"],
+    operator_kinds: &[],
+};
 
 pub(super) fn build(language: &Language) -> Result<Box<dyn LanguageHandler>> {
     let source = format!(
@@ -20,7 +24,7 @@ pub(super) fn build(language: &Language) -> Result<Box<dyn LanguageHandler>> {
         include_str!("../../queries/astro.scm"),
         include_str!("../../queries/astro-injections.scm"),
     );
-    let query = QueryAnalyzer::new(language, &source)?;
+    let query = QueryAnalyzer::new(language, &source)?.with_token_rules(ASTRO_TOKEN_RULES);
     Ok(Box::new(Analyzer {
         component_reference: query.capture_id("astro.component.reference"),
         frontmatter: query.capture_id("astro.frontmatter"),
@@ -54,7 +58,7 @@ impl LanguageHandler for Analyzer {
 
         semantics::finish(&mut extras, cutoff, &mut captured);
         injections::configure(root, source, cutoff, &mut captured.injections);
-        tokens::filter(root, cutoff, &mut captured.tokens);
+        captured.tokens.retain(|token| token.start_byte >= cutoff);
         captured.functions.push(FunctionScope {
             name: "<component>".into(),
             range: root_range.clone(),

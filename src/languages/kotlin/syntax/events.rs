@@ -61,28 +61,3 @@ pub(in crate::languages::kotlin) fn append_kotlin_decision_events(
         }
     }
 }
-
-/// Remove an `else` point when the branch is an `else if`; the nested `if`
-/// event already represents that branch in cognitive complexity.
-pub(in crate::languages::kotlin) fn remove_else_events_for_else_if(
-    nodes: &[Node<'_>],
-    events: &mut Vec<SyntaxEvent>,
-) {
-    let else_if_bodies = nodes
-        .iter()
-        .filter(|node| {
-            node.kind() == "control_structure_body"
-                && node
-                    .parent()
-                    .is_some_and(|parent| parent.kind() == "if_expression")
-                && (0..node.named_child_count()).any(|index| {
-                    node.named_child(index as u32)
-                        .is_some_and(|child| child.kind() == "if_expression")
-                })
-        })
-        .map(|node| node.id())
-        .collect::<Vec<_>>();
-    events.retain(|event| {
-        event.role != SyntaxRole::CognitiveElse || !else_if_bodies.contains(&event.node_id)
-    });
-}

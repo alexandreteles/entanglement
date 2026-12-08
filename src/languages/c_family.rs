@@ -13,7 +13,7 @@ use super::syntax::{named_children, text};
 use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 use crate::metrics::SyntaxRole;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use tree_sitter::{Language, Tree};
 
 pub(super) const SPECS: [LanguageSpec; 2] = [spec("source.c"), spec("source.cpp")];
@@ -50,10 +50,8 @@ fn build(scope: &str, language: &Language) -> Result<Box<dyn LanguageHandler>> {
 impl LanguageHandler for Analyzer {
     fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
         let function = self.query.capture_id("metric.function");
-        let alternative = self.query.capture_id("metric.cognitive.else");
         let excluded = self.query.capture_id("c.unevaluated");
         let mut names = HashMap::new();
-        let mut chained = HashSet::new();
         let mut unevaluated = Vec::new();
         let mut captured = self
             .query
@@ -75,10 +73,6 @@ impl LanguageHandler for Analyzer {
                         if let Some(name) = name {
                             names.insert(node.start_byte(), name);
                         }
-                    } else if id == alternative
-                        && named_children(node).any(|child| child.kind() == "if_statement")
-                    {
-                        chained.insert(node.id());
                     } else if id == excluded {
                         unevaluated.push(node.byte_range());
                     }
@@ -90,9 +84,6 @@ impl LanguageHandler for Analyzer {
             }
         }
         captured.events.retain(|event| {
-            if event.role == SyntaxRole::CognitiveElse {
-                return !chained.contains(&event.node_id);
-            }
             matches!(event.role, SyntaxRole::Node | SyntaxRole::Comment)
                 || !unevaluated
                     .iter()

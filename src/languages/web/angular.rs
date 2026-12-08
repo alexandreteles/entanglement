@@ -9,7 +9,20 @@ use crate::Result;
 use crate::languages::{CapturedTree, LanguageHandler};
 use crate::metrics::cyclomatic::FunctionScope;
 
-use super::super::query::QueryAnalyzer;
+use super::super::query::{QueryAnalyzer, TokenRules};
+
+const ANGULAR_TOKEN_RULES: TokenRules = TokenRules {
+    skip_kinds: &["text", "tag_name", "attribute_name", "raw_text"],
+    operator_kinds: &[
+        "control_keyword",
+        "special_keyword",
+        "conditional_operator",
+        "coalescing_operator",
+        "unary_operator",
+        "ternary_operator",
+        "pipe_operator",
+    ],
+};
 
 pub(super) fn build(language: &Language) -> Result<Box<dyn LanguageHandler>> {
     let query = QueryAnalyzer::new(
@@ -19,7 +32,8 @@ pub(super) fn build(language: &Language) -> Result<Box<dyn LanguageHandler>> {
             include_str!("../../queries/html.scm"),
             include_str!("../../queries/angular.scm")
         ),
-    )?;
+    )?
+    .with_token_rules(ANGULAR_TOKEN_RULES);
     Ok(Box::new(Analyzer { query }))
 }
 
@@ -35,28 +49,6 @@ impl LanguageHandler for Analyzer {
             name: "<template>".into(),
             range: tree.root_node().byte_range(),
             line: tree.root_node().start_position().row + 1,
-        });
-        captured.tokens.retain_mut(|token| {
-            let Some(node) = tree
-                .root_node()
-                .descendant_for_byte_range(token.start_byte, token.end_byte)
-            else {
-                return true;
-            };
-            match node.kind() {
-                "text" | "tag_name" | "attribute_name" | "raw_text" => false,
-                "control_keyword"
-                | "special_keyword"
-                | "conditional_operator"
-                | "coalescing_operator"
-                | "unary_operator"
-                | "ternary_operator"
-                | "pipe_operator" => {
-                    token.kind = crate::metrics::halstead::HalsteadTokenKind::Operator;
-                    true
-                }
-                _ => true,
-            }
         });
         Ok(captured)
     }

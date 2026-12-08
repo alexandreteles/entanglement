@@ -29,7 +29,7 @@ impl QueryFacts {
                                 .map(|range| event_range(*role, node, range)),
                         );
                     }
-                    (SyntaxRole::Node | SyntaxRole::InjectionContent, _) => {
+                    (SyntaxRole::Node, _) => {
                         self.events.push(event(*role, node));
                     }
                     _ if ranges::fully_included(node, included) => {
@@ -62,6 +62,17 @@ impl QueryFacts {
     }
 
     pub(super) fn deduplicate(&mut self) {
+        let else_if_parents = self
+            .events
+            .iter()
+            .filter(|event| event.role == SyntaxRole::CognitiveElseIf)
+            .filter_map(|event| event.parent_id)
+            .collect::<HashSet<_>>();
+        if !else_if_parents.is_empty() {
+            self.events.retain(|event| {
+                event.role != SyntaxRole::CognitiveElse || !else_if_parents.contains(&event.node_id)
+            });
+        }
         deduplicate(&mut self.events, |event| {
             (event.role, event.node_id, event.start_byte, event.end_byte)
         });

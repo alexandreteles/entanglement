@@ -8,7 +8,7 @@ pub(super) use context::context_parameters;
 mod events;
 mod recovery;
 
-pub(super) use events::{append_kotlin_decision_events, remove_else_events_for_else_if};
+pub(super) use events::append_kotlin_decision_events;
 pub(super) use recovery::{recovered_type_for, recovered_types};
 
 #[derive(Clone, Debug)]

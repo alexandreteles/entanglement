@@ -34,7 +34,7 @@ pub(crate) fn intersect_sets(left: &[Range], right: &[Range]) -> Vec<Range> {
     overlaps
 }
 
-pub(super) fn included(tree: &Tree) -> Vec<Range> {
+pub(crate) fn included(tree: &Tree) -> Vec<Range> {
     let ranges = tree.included_ranges();
     if ranges.is_empty() {
         vec![tree.root_node().range()]

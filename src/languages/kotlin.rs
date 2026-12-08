@@ -43,7 +43,6 @@ impl LanguageHandler for Analyzer {
         let root = tree.root_node();
         let scope_index = scopes::ScopeIndex::new(root, source);
         let mut shared = self.query.capture(tree, source, false);
-        syntax::remove_else_events_for_else_if(scope_index.nodes(), &mut shared.events);
         syntax::append_kotlin_decision_events(
             scope_index.nodes(),
             &mut shared.events,
