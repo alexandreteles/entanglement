@@ -2,7 +2,7 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::{LocalScopeKind, ModuleSpan, RawLocal, node_text};
-pub(super) use crate::languages::syntax::{ancestors, contains};
+use crate::languages::syntax::ancestors;
 use crate::model::{LocalBinding, ModulePath};
 
 pub(super) fn local_bindings(local: &RawLocal<'_>) -> Vec<LocalBinding> {
