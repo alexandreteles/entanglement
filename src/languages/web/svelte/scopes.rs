@@ -2,6 +2,8 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
+use crate::languages::syntax::ancestors;
+
 use super::named_children;
 
 pub(super) fn each_scope(node: Node<'_>) -> Option<Range<usize>> {
@@ -94,12 +96,5 @@ fn block_body_scope(block: Node<'_>, branch_kinds: &[&str]) -> Range<usize> {
 }
 
 pub(super) fn ancestor<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
-    let mut current = node.parent();
-    while let Some(item) = current {
-        if item.kind() == kind {
-            return Some(item);
-        }
-        current = item.parent();
-    }
-    None
+    ancestors(node).skip(1).find(|item| item.kind() == kind)
 }

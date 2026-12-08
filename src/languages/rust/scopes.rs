@@ -2,7 +2,7 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::{LocalScopeKind, ModuleSpan, RawLocal, node_text};
-use crate::languages::syntax::ancestors;
+pub(super) use crate::languages::syntax::{ancestors, contains};
 use crate::model::{LocalBinding, ModulePath};
 
 pub(super) fn local_bindings(local: &RawLocal<'_>) -> Vec<LocalBinding> {
@@ -77,10 +77,6 @@ fn condition_scope(node: Node<'_>) -> Option<Node<'_>> {
         _ => unreachable!("the selected node is an if or while expression"),
     };
     condition.child_by_field_name(field)
-}
-
-pub(super) fn contains(outer: &Range<usize>, inner: &Range<usize>) -> bool {
-    outer.start <= inner.start && inner.end <= outer.end
 }
 
 pub(super) fn relative_module(position: usize, modules: &[ModuleSpan]) -> ModulePath {

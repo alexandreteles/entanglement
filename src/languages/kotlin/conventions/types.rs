@@ -1,4 +1,5 @@
 use super::*;
+pub(super) use crate::languages::syntax::text as node_text;
 
 pub(super) fn expression_type(
     node: Node<'_>,
@@ -77,12 +78,4 @@ pub(super) fn enclosing_type_name(node: Node<'_>, source: &[u8]) -> Option<Strin
         .collect::<Vec<_>>();
     owners.reverse();
     (!owners.is_empty()).then(|| owners.join("."))
-}
-
-pub(super) fn node_text(node: Node<'_>, source: &[u8]) -> String {
-    source
-        .get(node.byte_range())
-        .map(String::from_utf8_lossy)
-        .map(|value| value.into_owned())
-        .unwrap_or_default()
 }

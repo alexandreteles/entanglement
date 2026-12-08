@@ -2,8 +2,10 @@ use std::collections::HashSet;
 
 use tree_sitter::Node;
 
+use crate::languages::syntax::text as node_text;
 use crate::metrics::halstead::{HalsteadToken, HalsteadTokenKind};
 
+use super::is_comment;
 use super::syntax::ContextParameters;
 
 /// Capture Kotlin terminal tokens while treating text segments as normalized
@@ -207,10 +209,6 @@ fn normalize_identifier(raw: &str) -> String {
         .to_owned()
 }
 
-fn is_comment(kind: &str) -> bool {
-    matches!(kind, "line_comment" | "multiline_comment")
-}
-
 fn is_atomic_operand(kind: &str) -> bool {
     matches!(
         kind,
@@ -224,10 +222,6 @@ fn is_atomic_operand(kind: &str) -> bool {
             | "character_literal"
             | "null_literal"
     )
-}
-
-fn node_text(node: Node<'_>, source: &[u8]) -> String {
-    String::from_utf8_lossy(&source[node.byte_range()]).into_owned()
 }
 
 fn push(

@@ -1,4 +1,4 @@
-use crate::languages::syntax::named_children as children;
+use crate::languages::syntax::{named_children as children, str_text as text};
 mod inline;
 
 pub(super) use inline::inline_templates;
@@ -52,10 +52,6 @@ impl LanguageHandler for Analyzer {
         });
         Ok(captured)
     }
-}
-
-fn text<'a>(node: tree_sitter::Node<'_>, source: &'a [u8]) -> &'a str {
-    std::str::from_utf8(&source[node.byte_range()]).unwrap_or_default()
 }
 
 fn link_branches(root: tree_sitter::Node<'_>, captured: &mut CapturedTree) {

@@ -284,9 +284,7 @@ fn signature(
     }
 }
 
-pub(super) fn text(node: Node<'_>, source: &[u8]) -> String {
-    String::from_utf8_lossy(&source[node.start_byte()..node.end_byte()]).into_owned()
-}
+pub(super) use crate::languages::syntax::text;
 
 pub(super) fn body_node(node: Node<'_>) -> Option<Node<'_>> {
     node.child_by_field_name("body").or_else(|| {

@@ -8,7 +8,7 @@ pub(crate) mod query;
 mod registry;
 pub mod rust;
 mod rust_tokens;
-mod syntax;
+pub(crate) mod syntax;
 mod web;
 
 pub(crate) use registry::Registry;

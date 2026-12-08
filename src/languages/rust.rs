@@ -5,12 +5,13 @@ mod scopes;
 use capture::has_visibility;
 use scopes::{lexical_scope, local_bindings, relative_module};
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ops::Range;
 
 use tree_sitter::{Language, Node, Tree};
 
 use super::query::{QueryAnalyzer, QueryFacts};
+use super::syntax::{deduplicate, text as node_text};
 use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 use crate::model::{Definition, DefinitionKind, ReferenceKind};
@@ -196,13 +197,4 @@ impl<'a> CaptureFacts<'a> {
             })
             .collect()
     }
-}
-
-fn node_text(node: tree_sitter::Node<'_>, source: &[u8]) -> String {
-    String::from_utf8_lossy(&source[node.byte_range()]).into_owned()
-}
-
-fn deduplicate<T, K: Eq + std::hash::Hash>(values: &mut Vec<T>, key: impl Fn(&T) -> K) {
-    let mut seen = HashSet::new();
-    values.retain(|value| seen.insert(key(value)));
 }

@@ -1,5 +1,5 @@
 use super::{declarator, *};
-use crate::languages::syntax::ancestors;
+use crate::languages::syntax::{ancestors, collect_parse_errors};
 use crate::model::{
     Definition, DefinitionKind, LocalBinding, ModulePath, Reference, ReferenceKind, SemanticStore,
 };
@@ -71,16 +71,12 @@ pub(crate) fn capture(tree: &Tree, source: &[u8], cpp: bool) -> SemanticStore {
     let mut store = SemanticStore::default();
     let mut data = Data {
         cpp,
+        errors: collect_parse_errors(tree.root_node())
+            .into_iter()
+            .map(|range| (range.start, range.end))
+            .collect(),
         ..Default::default()
     };
-    let mut damaged = vec![tree.root_node()];
-    while let Some(node) = damaged.pop() {
-        if node.is_missing() || node.is_error() {
-            data.errors.push((node.start_byte(), node.end_byte()));
-        } else if node.has_error() {
-            damaged.extend((0..node.child_count()).filter_map(|index| node.child(index)));
-        }
-    }
     let mut pending = vec![tree.root_node()];
     while let Some(node) = pending.pop() {
         if node.kind() == "qualified_identifier" && source[node.byte_range()].starts_with(b"::") {

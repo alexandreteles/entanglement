@@ -34,14 +34,9 @@ pub(super) fn body(node: Node<'_>) -> Node<'_> {
 }
 
 pub(super) fn is_top_level(node: Node<'_>) -> bool {
-    let mut current = node.parent();
-    while let Some(item) = current {
-        if matches!(item.kind(), "function_definition" | "class_definition") {
-            return false;
-        }
-        current = item.parent();
-    }
-    true
+    !ancestors(node)
+        .skip(1)
+        .any(|item| matches!(item.kind(), "function_definition" | "class_definition"))
 }
 
 pub(super) fn target_names(node: Node<'_>, source: &[u8]) -> Vec<(String, Range<usize>)> {

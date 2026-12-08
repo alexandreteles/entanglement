@@ -1,3 +1,4 @@
+use crate::languages::syntax::named_children;
 use tree_sitter::Node;
 
 pub(super) fn normalize_module_specifier(raw: &str) -> Option<String> {
@@ -12,7 +13,7 @@ pub(super) fn normalize_module_specifier(raw: &str) -> Option<String> {
 }
 
 pub(super) fn normalize_string_node(node: Node<'_>, source: &[u8]) -> Option<String> {
-    normalize_module_specifier(std::str::from_utf8(node_text_bytes(node, source)?).ok()?)
+    normalize_module_specifier(std::str::from_utf8(source.get(node.byte_range())?).ok()?)
 }
 
 pub(super) fn node_name(node: Node<'_>, source: &[u8]) -> Option<String> {
@@ -24,23 +25,13 @@ pub(super) fn node_name(node: Node<'_>, source: &[u8]) -> Option<String> {
 }
 
 pub(super) fn node_text(node: Node<'_>, source: &[u8]) -> Option<String> {
-    String::from_utf8(node_text_bytes(node, source)?.to_vec()).ok()
-}
-
-fn node_text_bytes<'a>(node: Node<'_>, source: &'a [u8]) -> Option<&'a [u8]> {
-    source.get(node.start_byte()..node.end_byte())
+    std::str::from_utf8(source.get(node.byte_range())?)
+        .ok()
+        .map(str::to_owned)
 }
 
 pub(super) fn named_child<'tree>(node: Node<'tree>, kind: &str) -> Option<Node<'tree>> {
-    (0..node.named_child_count())
-        .filter_map(|index| named_child_at(node, index))
-        .find(|child| child.kind() == kind)
-}
-
-pub(super) fn named_child_at<'tree>(node: Node<'tree>, index: usize) -> Option<Node<'tree>> {
-    u32::try_from(index)
-        .ok()
-        .and_then(|index| node.named_child(index))
+    named_children(node).find(|child| child.kind() == kind)
 }
 
 pub(super) fn has_default_keyword(statement: Node<'_>) -> bool {

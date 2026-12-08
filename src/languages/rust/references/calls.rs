@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use crate::languages::syntax::ancestors;
 use crate::model::ReferenceKind;
 
 pub(super) fn call_owner(
@@ -24,7 +25,7 @@ fn direct_call<'tree>(
     reference: tree_sitter::Node<'tree>,
     reference_range: &Range<usize>,
 ) -> Option<tree_sitter::Node<'tree>> {
-    let current = std::iter::successors(Some(reference), |node| node.parent()).find(|node| {
+    let current = ancestors(reference).find(|node| {
         matches!(
             node.kind(),
             "closure_expression" | "async_block" | "function_item" | "call_expression"
@@ -38,7 +39,8 @@ fn direct_call<'tree>(
 }
 
 fn enclosing_function(call: tree_sitter::Node<'_>) -> Option<usize> {
-    std::iter::successors(call.parent(), |node| node.parent())
+    ancestors(call)
+        .skip(1)
         .find(|node| {
             matches!(
                 node.kind(),
