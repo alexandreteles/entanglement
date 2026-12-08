@@ -38,20 +38,18 @@ impl Evaluation {
         ] {
             data.properties.insert(key.into(), value.into());
         }
-        data.sdk = snapshot.read(project).ok().flatten().is_some_and(|bytes| {
-            std::str::from_utf8(&bytes)
-                .ok()
-                .and_then(|s| roxmltree::Document::parse(s.trim_start_matches('\u{feff}')).ok())
-                .is_some_and(|doc| doc.root_element().attribute("Sdk").is_some())
+        data.sdk = snapshot.read_text(project).is_some_and(|text| {
+            roxmltree::Document::parse(text.trim_start_matches('\u{feff}'))
+                .is_ok_and(|doc| doc.root_element().attribute("Sdk").is_some())
         });
         if data.sdk {
             data.properties
                 .insert("defineconstants".into(), "TRACE".into());
         }
         let files = [
-            nearest(directory, "Directory.Build.props", snapshot),
+            snapshot.nearest_ancestor(directory, "Directory.Build.props"),
             Some(project.to_owned()),
-            nearest(directory, "Directory.Build.targets", snapshot),
+            snapshot.nearest_ancestor(directory, "Directory.Build.targets"),
         ];
         for properties in [true, false] {
             for file in files.iter().flatten() {
@@ -73,10 +71,9 @@ impl Evaluation {
             self.limitations.insert("msbuild_import_cycle".into());
             return;
         }
-        let bytes = snapshot.read(file).ok().flatten();
-        let document = bytes
+        let text = snapshot.read_text(file);
+        let document = text
             .as_deref()
-            .and_then(|b| std::str::from_utf8(b).ok())
             .and_then(|s| roxmltree::Document::parse(s.trim_start_matches('\u{feff}')).ok());
         if let Some(document) = document {
             let root = document.root_element();
@@ -257,10 +254,4 @@ impl Evaluation {
             }
         }
     }
-}
-
-fn nearest(dir: &Path, name: &str, snapshot: &Snapshot) -> Option<PathBuf> {
-    dir.ancestors()
-        .map(|p| p.join(name))
-        .find(|path| snapshot.read(path).ok().flatten().is_some())
 }

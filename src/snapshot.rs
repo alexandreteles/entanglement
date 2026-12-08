@@ -2,7 +2,7 @@
 //! Clones retain observed bytes/errors; candidate edits overlay only the after view.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use crate::Result;
@@ -37,7 +37,7 @@ impl Snapshot {
         root: &Path,
         extension: &str,
     ) -> Result<std::collections::BTreeSet<PathBuf>> {
-        let matches = |path: &Path| crate::languages::csharp::project::extension(path, extension);
+        let matches = |path: &Path| has_extension_ignore_ascii_case(path, extension);
         let mut paths = std::collections::BTreeSet::new();
         for entry in crate::input::discover(root)? {
             let entry = entry?;
@@ -83,6 +83,20 @@ impl Snapshot {
             .clone()
     }
 
+    /// Read a UTF-8 text file from the current snapshot, returning `None` when absent or invalid.
+    pub(crate) fn read_text(&self, path: &Path) -> Option<String> {
+        let bytes = self.read(path).ok().flatten()?;
+        String::from_utf8(bytes.to_vec()).ok()
+    }
+
+    /// Find the nearest ancestor directory containing `file_name` in the current snapshot.
+    pub(crate) fn nearest_ancestor(&self, directory: &Path, file_name: &str) -> Option<PathBuf> {
+        directory
+            .ancestors()
+            .map(|ancestor| ancestor.join(file_name))
+            .find(|path| self.read(path).ok().flatten().is_some())
+    }
+
     /// Apply and retain every virtual file, including unsupported source languages.
     pub(crate) fn apply_patch(
         &self,
@@ -114,6 +128,29 @@ impl Snapshot {
             .insert(key, Ok(contents));
         Ok(())
     }
+}
+
+/// Check whether a path extension matches `expected`, ignoring ASCII case.
+pub(crate) fn has_extension_ignore_ascii_case(path: &Path, expected: &str) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case(expected))
+}
+
+/// Normalize lexical `.` and `..` components without accessing the filesystem.
+pub(crate) fn normalize_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir if normalized.file_name().is_some() => {
+                normalized.pop();
+            }
+            Component::ParentDir if normalized.has_root() => {}
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
 }
 
 fn read(path: &Path) -> Contents {
