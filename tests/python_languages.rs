@@ -1,26 +1,10 @@
 mod support;
-use support::{file, function, recursive, report, run, write};
+use support::{
+    file, function, has_operand_containing as named_operand, injection_count, recursive, report,
+    run, write,
+};
 
 use serde_json::Value;
-
-fn injection_count(file: &Value, language: &str, analyzed: bool) -> usize {
-    file["injections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|item| item["language"] == language && item["analyzed"] == analyzed)
-        .count()
-}
-
-fn named_operand(halstead: &Value, spelling: &str) -> bool {
-    halstead["operands"].as_array().is_some_and(|items| {
-        items.iter().any(|item| {
-            item["text"]
-                .as_str()
-                .is_some_and(|text| text.contains(spelling))
-        })
-    })
-}
 
 fn operand_count(halstead: &Value, spelling: &str) -> usize {
     halstead["operands"].as_array().map_or(0, |items| {

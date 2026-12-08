@@ -127,14 +127,7 @@ export default wrap(() => { function helper() { return 1; } });
     assert!(!support::recursive(function(arrow, "helper")));
 }
 
-fn injection_count(file: &Value, language: &str, analyzed: bool) -> usize {
-    file["injections"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|item| item["language"] == language && item["analyzed"] == analyzed)
-        .count()
-}
+use support::injection_count;
 
 #[test]
 fn html_selector_case_normalization_keeps_unknown_injections_visible() {

@@ -3,11 +3,9 @@ use serde_json::Value;
 use support::{file, function, patch, report, run, write};
 
 fn call<'a>(file: &'a Value, name: &str) -> &'a Value {
-    file["resolution"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|reference| reference["path"].as_array().unwrap().last().unwrap() == name)
+    support::references_to(file, name)
+        .into_iter()
+        .next()
         .unwrap_or_else(|| panic!("missing reference to {name}"))
 }
 

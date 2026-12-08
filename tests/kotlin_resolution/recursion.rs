@@ -1,11 +1,5 @@
 use super::*;
 
-fn recursive(function: &Value) -> bool {
-    function["cognitive_contributions"]
-        .as_array()
-        .is_some_and(|items| items.iter().any(|item| item["kind"] == "recursion"))
-}
-
 fn named_functions<'a>(file: &'a Value, name: &str) -> Vec<&'a Value> {
     file["functions"]
         .as_array()

@@ -3,12 +3,7 @@ use serde_json::{Value, json};
 use support::{file, function, report, run, write};
 
 fn reference<'a>(source: &'a Value, name: &str) -> &'a Value {
-    &source["resolution"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|reference| reference["path"].as_array().unwrap().last().unwrap() == name)
-        .unwrap()["resolution"]
+    &support::references_to(source, name)[0]["resolution"]
 }
 
 #[test]

@@ -1,19 +1,5 @@
 mod support;
-use support::{patch, report, run, write};
-
-fn declaration<'a>(report: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
-    report["structure"]["effective"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|declaration| {
-            declaration["unit"]
-                .as_str()
-                .unwrap()
-                .ends_with(&format!(":{name}"))
-        })
-        .unwrap()
-}
+use support::{declaration, patch, report, run, write};
 
 #[test]
 fn python_diamond_selects_c3_origin_from_source_base_order() {

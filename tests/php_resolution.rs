@@ -1,6 +1,5 @@
-use support::write;
 mod support;
-use support::{file, function, recursive};
+use support::{assert_exact_target, file, function, recursive, write};
 
 use serde_json::Value;
 
@@ -22,15 +21,7 @@ fn reference<'a>(file: &'a Value, source: &str, needle: &str) -> &'a Value {
 }
 
 fn exact(file: &Value, source: &str, needle: &str, suffix: &str, name: &str) {
-    let target = reference(file, source, needle);
-    assert_eq!(target["status"], "exact", "{needle}: {target}");
-    assert_eq!(target["symbols"]["name"], name, "{needle}: {target}");
-    assert!(
-        target["symbols"]["file"]
-            .as_str()
-            .is_some_and(|path| path.ends_with(suffix)),
-        "{needle}: {target}"
-    );
+    assert_exact_target(reference(file, source, needle), suffix, name);
 }
 
 #[path = "php_resolution/autoload.rs"]

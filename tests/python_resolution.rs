@@ -1,6 +1,5 @@
-use support::write;
 mod support;
-use support::{file, function, recursive};
+use support::{assert_exact_target, file, function, recursive, write};
 
 use serde_json::Value;
 
@@ -24,14 +23,7 @@ fn reference<'a>(file: &'a Value, path: &[&str]) -> &'a Value {
 }
 
 fn exact_target(file: &Value, path: &[&str], suffix: &str, symbol: &str) {
-    let resolution = &reference(file, path)["resolution"];
-    assert_eq!(resolution["status"], "exact", "reference {path:?}");
-    assert_eq!(resolution["symbols"]["name"], symbol);
-    assert!(
-        resolution["symbols"]["file"]
-            .as_str()
-            .is_some_and(|target| target.ends_with(suffix))
-    );
+    assert_exact_target(&reference(file, path)["resolution"], suffix, symbol);
 }
 
 #[path = "python_resolution/modules.rs"]

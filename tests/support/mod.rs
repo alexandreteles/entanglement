@@ -1,5 +1,11 @@
 //! Shared fixture operations and report queries for integration tests.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
+
+mod queries;
+pub use queries::{
+    assert_exact_target, declaration, has_operand_containing, injection_count, patch_file,
+    reference_at, report_function,
+};
 
 use serde_json::Value;
 use std::path::Path;
@@ -94,9 +100,7 @@ pub fn source_report(source: &str) -> Value {
 pub fn recursive(function: &Value) -> bool {
     function["cognitive_contributions"]
         .as_array()
-        .expect("cognitive contributions")
-        .iter()
-        .any(|item| item["kind"] == "recursion")
+        .is_some_and(|items| items.iter().any(|item| item["kind"] == "recursion"))
 }
 
 /// Create a Rust package with the source in `src/lib.rs`.

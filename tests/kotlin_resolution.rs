@@ -1,45 +1,19 @@
 mod support;
-use support::{file, function, report, write};
+use support::{
+    assert_exact_target, file, function, recursive, reference_at as ref_at, report, write,
+};
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use serde_json::Value;
 
 fn run(root: &Path, mode: &str, diff: Option<&Path>) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_entanglement"));
-    command
-        .args(["--format", "json", "--metrics", "cogc", mode])
-        .arg(root);
-    if let Some(diff) = diff {
-        command.arg("--diff").arg(diff);
-    }
-    command.output().expect("run entanglement")
-}
-
-fn ref_at<'a>(file: &'a Value, source: &str, needle: &str, occurrence: usize) -> &'a Value {
-    let start = source
-        .match_indices(needle)
-        .nth(occurrence)
-        .unwrap_or_else(|| panic!("missing {occurrence} occurrence of {needle:?}"))
-        .0;
-    file["resolution"]
-        .as_array()
-        .expect("reference analysis")
-        .iter()
-        .find(|item| item["start_byte"] == start)
-        .unwrap_or_else(|| panic!("missing reference at {start} for {needle:?}"))
+    support::run(mode, root, diff, Some("cogc"))
 }
 
 fn exact_target(reference: &Value, suffix: &str, name: &str) {
-    assert_eq!(reference["resolution"]["status"], "exact", "{reference:#}");
-    assert_eq!(reference["resolution"]["symbols"]["name"], name);
-    assert!(
-        reference["resolution"]["symbols"]["file"]
-            .as_str()
-            .is_some_and(|path| path.ends_with(suffix)),
-        "{reference:#}"
-    );
+    assert_exact_target(&reference["resolution"], suffix, name);
 }
 
 #[path = "kotlin_resolution/advanced.rs"]
