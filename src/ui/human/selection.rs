@@ -8,21 +8,6 @@ use super::{
     write_maintainability_bands, write_maintainability_delta, write_unsupported_injections,
 };
 
-#[derive(Clone, Copy)]
-enum FunctionColumn {
-    Cc,
-    Cogc,
-    Density,
-}
-
-const FILE_COLUMNS: [FunctionColumn; 3] = [
-    FunctionColumn::Cc,
-    FunctionColumn::Cogc,
-    FunctionColumn::Density,
-];
-
-const PATCH_COLUMNS: [FunctionColumn; 2] = [FunctionColumn::Cc, FunctionColumn::Density];
-
 /// Render file metrics or patch changes as readable terminal text.
 ///
 /// The renderer uses values already present in `result`. It does not calculate
@@ -112,8 +97,14 @@ fn write_file(output: &mut String, file: &FileAnalysis, selection: Selection) {
         let _ = writeln!(output, "{language} header ({})", reason.replace('_', " "));
     }
     let _ = write!(output, "{:<name_width$}  {:>5}", "Function", "NLOC");
-    for column in selected_columns(selection, &FILE_COLUMNS) {
-        write_column_header(output, column);
+    if selection.includes(Metric::Cc) {
+        let _ = write!(output, "  {:>4}", "CC");
+    }
+    if selection.includes(Metric::Cogc) {
+        let _ = write!(output, "  {:>4}", "CogC");
+    }
+    if selection.includes(Metric::Density) {
+        let _ = write!(output, "  {:>11}", "CC density");
     }
     output.push('\n');
 
@@ -123,8 +114,14 @@ fn write_file(output: &mut String, file: &FileAnalysis, selection: Selection) {
             "{:<name_width$}  {:>5}",
             function.name, function.nloc
         );
-        for column in selected_columns(selection, &FILE_COLUMNS) {
-            write_file_column(output, function, column);
+        if selection.includes(Metric::Cc) {
+            let _ = write!(output, "  {:>4}", function.cyclomatic_complexity);
+        }
+        if selection.includes(Metric::Cogc) {
+            let _ = write!(output, "  {:>4}", function.cognitive_complexity);
+        }
+        if selection.includes(Metric::Density) {
+            let _ = write!(output, "  {:>11.3}", function.cyclomatic_density);
         }
         output.push('\n');
     }
@@ -164,8 +161,21 @@ fn write_patch_function(output: &mut String, function: &FunctionDelta, selection
         "\n{}\n  NLOC    {} → {} ({:+})",
         function.name, function.nloc.before, function.nloc.after, function.nloc.delta
     );
-    for column in selected_columns(selection, &PATCH_COLUMNS) {
-        write_patch_column(output, function, column);
+    if selection.includes(Metric::Cc) {
+        let delta = &function.cyclomatic_complexity;
+        let _ = write!(
+            output,
+            "\n  CC      {} → {} ({:+})",
+            delta.before, delta.after, delta.delta
+        );
+    }
+    if selection.includes(Metric::Density) {
+        let delta = &function.cyclomatic_density;
+        let _ = write!(
+            output,
+            "\n  density {:.3} → {:.3} ({:+.3})",
+            delta.before, delta.after, delta.delta
+        );
     }
     output.push('\n');
     if selection.includes(Metric::Cc) {
@@ -200,79 +210,5 @@ fn write_patch_function(output: &mut String, function: &FunctionDelta, selection
     }
     if selection.includes(Metric::Halstead) {
         write_halstead_delta(output, "Halstead", &function.halstead);
-    }
-}
-
-fn selected_columns(
-    selection: Selection,
-    columns: &[FunctionColumn],
-) -> impl Iterator<Item = FunctionColumn> + '_ {
-    columns
-        .iter()
-        .copied()
-        .filter(move |column| selection.includes(column.metric()))
-}
-
-impl FunctionColumn {
-    fn metric(self) -> Metric {
-        match self {
-            Self::Cc => Metric::Cc,
-            Self::Cogc => Metric::Cogc,
-            Self::Density => Metric::Density,
-        }
-    }
-}
-
-fn write_column_header(output: &mut String, column: FunctionColumn) {
-    match column {
-        FunctionColumn::Cc => {
-            let _ = write!(output, "  {:>4}", "CC");
-        }
-        FunctionColumn::Cogc => {
-            let _ = write!(output, "  {:>4}", "CogC");
-        }
-        FunctionColumn::Density => {
-            let _ = write!(output, "  {:>11}", "CC density");
-        }
-    }
-}
-
-fn write_file_column(
-    output: &mut String,
-    function: &crate::model::FunctionAnalysis,
-    column: FunctionColumn,
-) {
-    match column {
-        FunctionColumn::Cc => {
-            let _ = write!(output, "  {:>4}", function.cyclomatic_complexity);
-        }
-        FunctionColumn::Cogc => {
-            let _ = write!(output, "  {:>4}", function.cognitive_complexity);
-        }
-        FunctionColumn::Density => {
-            let _ = write!(output, "  {:>11.3}", function.cyclomatic_density);
-        }
-    }
-}
-
-fn write_patch_column(output: &mut String, function: &FunctionDelta, column: FunctionColumn) {
-    match column {
-        FunctionColumn::Cc => {
-            let delta = &function.cyclomatic_complexity;
-            let _ = write!(
-                output,
-                "\n  CC      {} → {} ({:+})",
-                delta.before, delta.after, delta.delta
-            );
-        }
-        FunctionColumn::Density => {
-            let delta = &function.cyclomatic_density;
-            let _ = write!(
-                output,
-                "\n  density {:.3} → {:.3} ({:+.3})",
-                delta.before, delta.after, delta.delta
-            );
-        }
-        FunctionColumn::Cogc => unreachable!("patch summary columns exclude cognitive scores"),
     }
 }

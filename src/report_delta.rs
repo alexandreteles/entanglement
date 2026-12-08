@@ -5,14 +5,41 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use tree_sitter::InputEdit;
 
 use crate::metrics::halstead::{HalsteadMetrics, HalsteadToken, HalsteadTokenKind};
+use crate::metrics::maintainability::MaintainabilityIndex;
 use crate::metrics::selection::{Metric, Selection};
 use crate::model;
 
 mod functions;
-mod maintainability;
 
 pub(crate) use functions::{function_deltas, header_end};
-pub(crate) use maintainability::compare as maintainability_delta;
+
+/// Preserve absent sides and explain matched score changes by input metric.
+pub(crate) fn maintainability_delta(
+    before: Option<&MaintainabilityIndex>,
+    after: Option<&MaintainabilityIndex>,
+) -> model::MaintainabilityDelta {
+    let Some((before_index, after_index)) = before.zip(after) else {
+        return model::MaintainabilityDelta {
+            before: before.cloned(),
+            after: after.cloned(),
+            ..model::MaintainabilityDelta::default()
+        };
+    };
+    let change = (*before_index).change_to(*after_index);
+    model::MaintainabilityDelta {
+        score: Some(model::MetricDelta {
+            before: before_index.score,
+            after: after_index.score,
+            delta: change.score_delta,
+        }),
+        volume_effect: Some(change.volume_effect),
+        cyclomatic_effect: Some(change.cyclomatic_effect),
+        nloc_effect: Some(change.nloc_effect),
+        clamp_adjustment: Some(change.clamp_adjustment),
+        before: Some(*before_index),
+        after: Some(*after_index),
+    }
+}
 
 type TokenIdentity = (HalsteadTokenKind, String);
 type TokenPosition = (HalsteadTokenKind, String, usize);
@@ -31,33 +58,17 @@ pub(super) fn halstead_delta(
     if !selection.includes(Metric::Halstead) {
         return model::HalsteadDelta::default();
     }
-    let zero = HalsteadMetrics::calculate(0, 0, 0, 0);
+    let zero = HalsteadMetrics::default();
     let before = before.unwrap_or(&zero);
     let after = after.unwrap_or(&zero);
     let (added_tokens, removed_tokens) = token_changes(before, after, edits);
     model::HalsteadDelta {
-        distinct_operators: metric_delta(
-            before.distinct_operators,
-            after.distinct_operators,
-            difference_usize,
-        ),
-        distinct_operands: metric_delta(
-            before.distinct_operands,
-            after.distinct_operands,
-            difference_usize,
-        ),
-        total_operators: metric_delta(
-            before.total_operators,
-            after.total_operators,
-            difference_usize,
-        ),
-        total_operands: metric_delta(
-            before.total_operands,
-            after.total_operands,
-            difference_usize,
-        ),
-        vocabulary: metric_delta(before.vocabulary, after.vocabulary, difference_usize),
-        length: metric_delta(before.length, after.length, difference_usize),
+        distinct_operators: usize_delta(before.distinct_operators, after.distinct_operators),
+        distinct_operands: usize_delta(before.distinct_operands, after.distinct_operands),
+        total_operators: usize_delta(before.total_operators, after.total_operators),
+        total_operands: usize_delta(before.total_operands, after.total_operands),
+        vocabulary: usize_delta(before.vocabulary, after.vocabulary),
+        length: usize_delta(before.length, after.length),
         estimated_length: float_delta(before.estimated_length, after.estimated_length),
         volume: float_delta(before.volume, after.volume),
         difficulty: float_delta(before.difficulty, after.difficulty),
@@ -187,24 +198,20 @@ fn group_tokens(tokens: Vec<&HalsteadToken>) -> Vec<model::HalsteadTokenChange> 
     grouped
 }
 
-fn metric_delta<T: Copy, D>(
-    before: T,
-    after: T,
-    difference: impl FnOnce(T, T) -> D,
-) -> model::MetricDelta<T, D> {
+fn usize_delta(before: usize, after: usize) -> model::MetricDelta<usize, i64> {
     model::MetricDelta {
         before,
         after,
-        delta: difference(before, after),
+        delta: after as i64 - before as i64,
     }
 }
 
-fn difference_usize(before: usize, after: usize) -> i64 {
-    after as i64 - before as i64
-}
-
 fn float_delta(before: f64, after: f64) -> model::MetricDelta<f64, f64> {
-    metric_delta(before, after, |before, after| after - before)
+    model::MetricDelta {
+        before,
+        after,
+        delta: after - before,
+    }
 }
 
 fn contribution_changes(

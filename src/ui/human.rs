@@ -67,19 +67,27 @@ fn write_halstead(output: &mut String, label: &str, metrics: &HalsteadMetrics) {
 
 fn write_halstead_delta(output: &mut String, label: &str, delta: &HalsteadDelta) {
     let _ = writeln!(output, "  {label} changes:");
-    write_delta(output, "n1", &delta.distinct_operators);
-    write_delta(output, "n2", &delta.distinct_operands);
-    write_delta(output, "N1", &delta.total_operators);
-    write_delta(output, "N2", &delta.total_operands);
-    write_delta(output, "vocabulary", &delta.vocabulary);
-    write_delta(output, "length", &delta.length);
-    write_float_delta(output, "estimated length", &delta.estimated_length);
-    write_float_delta(output, "volume", &delta.volume);
-    write_float_delta(output, "difficulty", &delta.difficulty);
-    write_float_delta(output, "effort", &delta.effort);
-    write_float_delta(output, "time (seconds)", &delta.time);
-    write_float_delta(output, "program level", &delta.program_level);
-    write_float_delta(output, "estimated bugs", &delta.estimated_bugs);
+    for (name, value) in [
+        ("n1", &delta.distinct_operators),
+        ("n2", &delta.distinct_operands),
+        ("N1", &delta.total_operators),
+        ("N2", &delta.total_operands),
+        ("vocabulary", &delta.vocabulary),
+        ("length", &delta.length),
+    ] {
+        write_delta(output, name, value);
+    }
+    for (name, value) in [
+        ("estimated length", &delta.estimated_length),
+        ("volume", &delta.volume),
+        ("difficulty", &delta.difficulty),
+        ("effort", &delta.effort),
+        ("time (seconds)", &delta.time),
+        ("program level", &delta.program_level),
+        ("estimated bugs", &delta.estimated_bugs),
+    ] {
+        write_float_delta(output, name, value);
+    }
     write_token_changes(output, "added", &delta.added_tokens);
     write_token_changes(output, "removed", &delta.removed_tokens);
 }

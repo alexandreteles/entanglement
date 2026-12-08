@@ -8,7 +8,9 @@ use crate::model;
 mod matching;
 pub(crate) use matching::header_end;
 
-use super::{contribution_changes, halstead_delta, maintainability_delta, metric_delta};
+use super::{
+    contribution_changes, float_delta, halstead_delta, maintainability_delta, usize_delta,
+};
 
 /// Compare function scores and contributions before and after source edits.
 pub(crate) fn function_deltas(
@@ -78,20 +80,10 @@ pub(crate) fn function_deltas(
                     start_byte: function.start_byte,
                     end_byte: function.end_byte,
                 }),
-                nloc: metric_delta(old_nloc, new_nloc, |before, after| {
-                    after as i64 - before as i64
-                }),
-                cyclomatic_complexity: metric_delta(old_cc, new_cc, |before, after| {
-                    after as i64 - before as i64
-                }),
-                cyclomatic_density: metric_delta(old_density, new_density, |before, after| {
-                    after - before
-                }),
-                cognitive_complexity: metric_delta(
-                    old_cognitive,
-                    new_cognitive,
-                    |before, after| after as i64 - before as i64,
-                ),
+                nloc: usize_delta(old_nloc, new_nloc),
+                cyclomatic_complexity: usize_delta(old_cc, new_cc),
+                cyclomatic_density: float_delta(old_density, new_density),
+                cognitive_complexity: usize_delta(old_cognitive, new_cognitive),
                 maintainability_index: if selection.needs_mi() {
                     maintainability_delta(
                         old.and_then(|function| function.maintainability_index.as_ref()),
