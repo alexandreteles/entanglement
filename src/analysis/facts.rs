@@ -1,19 +1,19 @@
 mod summary;
 
-pub(super) use summary::summary;
+pub(super) use summary::{inside_any, summary};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::languages::{FileModuleRules, LanguageChoice, ResolutionFamily};
+use crate::languages::{CapturedTree, FileModuleRules, LanguageChoice, ResolutionFamily};
 use crate::metrics::selection::Selection;
 use crate::metrics::{
     SyntaxEvent, cyclomatic::FunctionScope, halstead::HalsteadToken,
     maintainability::MaintainabilityIndex, nloc,
 };
-use crate::model::{FileAnalysis, FileFacts, FunctionAnalysis, InjectionAnalysis, ModulePath};
+use crate::model::{FileAnalysis, FileFacts, InjectionAnalysis, ModulePath};
 
 use super::injections::{self, ParsedInjection};
 use super::metrics;
@@ -36,6 +36,29 @@ pub(super) struct SummaryContext<'a> {
     pub(super) inherited_module: &'a ModulePath,
     pub(super) owner_range: &'a Range<usize>,
     pub(super) inherited_scope: Option<&'a Range<usize>>,
+}
+
+pub(super) fn rebuild_single_layer(
+    path: &Path,
+    source: Arc<[u8]>,
+    choice: &LanguageChoice,
+    captured: CapturedTree,
+    selection: Selection,
+) -> FileFacts {
+    let range = 0..source.len();
+    let single = summary(
+        choice,
+        captured,
+        SummaryContext {
+            semantic_context: 0,
+            metric_id: choice.id.clone(),
+            excluded: Vec::new(),
+            inherited_module: &ModulePath::default(),
+            owner_range: &range,
+            inherited_scope: None,
+        },
+    );
+    build_facts(path, source, choice, vec![single], &[], selection)
 }
 
 pub(super) fn build_facts(
@@ -76,21 +99,10 @@ pub(super) fn build_facts(
                 indexes.iter().map(|index| &summaries[*index]),
                 function.range.clone(),
             );
-            let function_metrics = language_metrics.for_function(&function, index, nloc);
-            file_cyclomatic_complexity += function_metrics.cyclomatic_for_file;
-            analyses.push(FunctionAnalysis {
-                name: function.name,
-                start_byte: function.range.start,
-                end_byte: function.range.end,
-                nloc,
-                cyclomatic_complexity: function_metrics.cyclomatic_complexity,
-                cyclomatic_density: function_metrics.cyclomatic_density,
-                contributions: function_metrics.contributions,
-                cognitive_complexity: function_metrics.cognitive_complexity,
-                cognitive_contributions: function_metrics.cognitive_contributions,
-                maintainability_index: function_metrics.maintainability_index,
-                halstead: function_metrics.halstead,
-            });
+            let (cyclomatic_for_file, analysis) =
+                language_metrics.for_function(function, index, nloc);
+            file_cyclomatic_complexity += cyclomatic_for_file;
+            analyses.push(analysis);
         }
     }
     analyses.sort_by(|left, right| {

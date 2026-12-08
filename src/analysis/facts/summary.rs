@@ -28,27 +28,18 @@ pub(in crate::analysis) fn summary(
         .retain(|item| !inside_any(item.start..item.end, &excluded));
     semantic
         .structure
-        .retain(|item| !excluded.iter().any(|range| range.contains(&item.start)));
+        .retain(|item| !contains_point(&excluded, item.start));
     semantic.resolution_family = Some(choice.resolution_family);
     semantic.file_module_rules = choice.file_module_rules;
     if let Some(php) = &mut semantic.php {
-        php.references.retain(|item| {
-            !excluded
-                .iter()
-                .any(|range| range.contains(&item.start_byte))
-        });
+        php.references
+            .retain(|item| !contains_point(&excluded, item.start_byte));
         php.imports
             .retain(|item| !inside_any(item.range.start_byte..item.range.end_byte, &excluded));
-        php.traits.retain(|item| {
-            !excluded
-                .iter()
-                .any(|range| range.contains(&item.start_byte))
-        });
-        php.includes.retain(|item| {
-            !excluded
-                .iter()
-                .any(|range| range.contains(&item.start_byte))
-        });
+        php.traits
+            .retain(|item| !contains_point(&excluded, item.start_byte));
+        php.includes
+            .retain(|item| !contains_point(&excluded, item.start_byte));
     }
     semantic
         .receivers
@@ -56,13 +47,11 @@ pub(in crate::analysis) fn summary(
     semantic
         .calls
         .retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
-    let definitions = &mut facts.definitions;
-    definitions.retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
-    for definition in definitions.iter_mut() {
-        if excluded
-            .iter()
-            .any(|range| range.contains(&definition.start_byte))
-        {
+    facts
+        .definitions
+        .retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
+    for definition in &mut facts.definitions {
+        if contains_point(&excluded, definition.start_byte) {
             definition.declaration = None;
         }
         definition.context_id = semantic_context;
@@ -74,9 +63,10 @@ pub(in crate::analysis) fn summary(
         );
         prepend_module(&mut definition.module, prefix);
     }
-    let imports = &mut facts.imports;
-    imports.retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
-    for import in imports.iter_mut() {
+    facts
+        .imports
+        .retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
+    for import in &mut facts.imports {
         import.context_id = semantic_context;
         if import.scope_start == 0 && import.scope_end == 0 {
             import.scope_start = owner_range.start;
@@ -91,9 +81,10 @@ pub(in crate::analysis) fn summary(
         }
         prepend_module(&mut import.module, prefix);
     }
-    let exports = &mut facts.exports;
-    exports.retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
-    for export in exports.iter_mut() {
+    facts
+        .exports
+        .retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
+    for export in &mut facts.exports {
         export.context_id = semantic_context;
         inherit_scope(
             &mut export.scope_start,
@@ -102,9 +93,10 @@ pub(in crate::analysis) fn summary(
             inherited_scope,
         );
     }
-    let references = &mut facts.references;
-    references.retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
-    for reference in references.iter_mut() {
+    facts
+        .references
+        .retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
+    for reference in &mut facts.references {
         reference.context_id = semantic_context;
         inherit_scope(
             &mut reference.scope_start,
@@ -120,9 +112,10 @@ pub(in crate::analysis) fn summary(
         }
         prepend_module(&mut reference.module, prefix);
     }
-    let locals = &mut facts.locals;
-    locals.retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
-    for local in locals.iter_mut() {
+    facts
+        .locals
+        .retain(|item| !inside_any(item.start_byte..item.end_byte, &excluded));
+    for local in &mut facts.locals {
         local.context_id = semantic_context;
         inherit_scope(
             &mut local.scope_start,
@@ -237,7 +230,11 @@ fn inherit_scope(
     }
 }
 
-fn inside_any(range: Range<usize>, excluded: &[Range<usize>]) -> bool {
+fn contains_point(excluded: &[Range<usize>], point: usize) -> bool {
+    excluded.iter().any(|range| range.contains(&point))
+}
+
+pub(in crate::analysis) fn inside_any(range: Range<usize>, excluded: &[Range<usize>]) -> bool {
     excluded
         .iter()
         .any(|item| item.start <= range.start && range.end <= item.end)
