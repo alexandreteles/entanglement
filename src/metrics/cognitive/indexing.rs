@@ -8,12 +8,8 @@ impl<'a> Context<'a> {
     pub fn new(events: &'a [SyntaxEvent], parents: &'a HashMap<usize, Option<usize>>) -> Self {
         let mut roles = HashMap::new();
         let mut function_ranges_by_node = HashMap::new();
-        let mut if_nodes = HashSet::new();
-        let mut pre_nesting_controls = HashSet::new();
         let mut condition_boundaries = HashSet::new();
-        let mut else_if_boundaries = HashSet::new();
-        let mut logical_expressions = HashSet::new();
-        let mut parentheses = HashSet::new();
+        let mut else_if_nodes = HashSet::new();
         for event in events {
             if matches!(
                 event.role,
@@ -24,6 +20,8 @@ impl<'a> Context<'a> {
                     | SyntaxRole::CognitiveMultiway
                     | SyntaxRole::CognitiveCatch
                     | SyntaxRole::CognitiveClosure
+                    | SyntaxRole::CognitiveLogicalExpression
+                    | SyntaxRole::CognitiveParentheses
             ) {
                 roles.insert(event.node_id, event.role);
             }
@@ -31,54 +29,43 @@ impl<'a> Context<'a> {
                 SyntaxRole::Function => {
                     function_ranges_by_node.insert(event.node_id, event.range());
                 }
-                SyntaxRole::CognitiveIf => {
-                    if_nodes.insert(event.node_id);
-                    pre_nesting_controls.insert(event.node_id);
-                }
                 SyntaxRole::CognitiveConditionBoundary => {
                     condition_boundaries.insert(event.node_id);
                 }
-                SyntaxRole::CognitiveLetElse => {
-                    pre_nesting_controls.insert(event.node_id);
-                }
                 SyntaxRole::CognitiveElseIf => {
-                    else_if_boundaries.insert(event.node_id);
-                }
-                SyntaxRole::CognitiveLogicalExpression => {
-                    logical_expressions.insert(event.node_id);
-                }
-                SyntaxRole::CognitiveParentheses => {
-                    parentheses.insert(event.node_id);
+                    else_if_nodes.insert(event.node_id);
                 }
                 _ => {}
             }
         }
-        let mut else_if_parent = HashMap::new();
-        for boundary in &else_if_boundaries {
-            if let Some(parent_if) =
-                ancestors(*boundary, parents).find(|node| if_nodes.contains(node))
-            {
-                else_if_parent.insert(*boundary, parent_if);
-            }
-        }
-        let mut condition_parent = HashMap::new();
-        for boundary in &condition_boundaries {
-            if let Some(control) =
-                ancestors(*boundary, parents).find(|node| pre_nesting_controls.contains(node))
-            {
-                condition_parent.insert(*boundary, control);
-            }
-        }
+        let else_if_parent = else_if_nodes
+            .iter()
+            .filter_map(|&boundary| {
+                let parent_if = ancestors(boundary, parents)
+                    .find(|node| roles.get(node) == Some(&SyntaxRole::CognitiveIf))?;
+                Some((boundary, parent_if))
+            })
+            .collect();
+        let condition_parent = condition_boundaries
+            .into_iter()
+            .filter_map(|boundary| {
+                let control = ancestors(boundary, parents).find(|node| {
+                    matches!(
+                        roles.get(node),
+                        Some(SyntaxRole::CognitiveIf | SyntaxRole::CognitiveLetElse)
+                    )
+                })?;
+                Some((boundary, control))
+            })
+            .collect();
         Self {
             events,
             parents,
             roles,
             function_ranges_by_node,
-            else_if_nodes: else_if_boundaries,
+            else_if_nodes,
             else_if_parent,
             condition_parent,
-            logical_expressions,
-            parentheses,
         }
     }
 

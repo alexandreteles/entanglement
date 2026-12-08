@@ -30,7 +30,7 @@ pub fn rows(
         .filter(|event| {
             !comments
                 .iter()
-                .any(|comment| contains(comment, event.range()))
+                .any(|comment| contains(comment, &event.range()))
         })
         .flat_map(|event| {
             let last_row = if event.end_column == 0 && event.end_row > event.start_row {
@@ -43,7 +43,7 @@ pub fn rows(
         .collect()
 }
 
-fn contains(outer: &Range<usize>, inner: Range<usize>) -> bool {
+pub(super) fn contains(outer: &Range<usize>, inner: &Range<usize>) -> bool {
     outer.start <= inner.start && inner.end <= outer.end
 }
 

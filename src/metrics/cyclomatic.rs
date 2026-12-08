@@ -1,9 +1,27 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use crate::model::ComplexityContribution;
 
 use super::{SyntaxEvent, SyntaxRole};
+
+/// Return true when cyclomatic complexity needs a syntax role.
+pub fn is_event(role: SyntaxRole) -> bool {
+    matches!(
+        role,
+        SyntaxRole::Condition
+            | SyntaxRole::LogicalCondition
+            | SyntaxRole::Multiway
+            | SyntaxRole::Case
+    )
+}
+
+/// Return complexity per nonzero code line.
+///
+/// Use one as the line count when `nloc` is zero to keep empty-function density finite.
+pub fn density(cyclomatic_complexity: usize, nloc: usize) -> f64 {
+    cyclomatic_complexity as f64 / nloc.max(1) as f64
+}
 
 /// A function range used by complexity analysis.
 #[derive(Debug, Clone)]
@@ -111,26 +129,17 @@ fn nearest_ancestor(
 
 /// Assign each decision event to its smallest containing function.
 ///
-/// Return a map from the index in `functions` to that function's decision
-/// events. Ignore events outside all function ranges. An event inside nested
-/// functions belongs to the smallest containing range.
-pub fn assign_events(
-    functions: &[FunctionScope],
-    events: &[SyntaxEvent],
-) -> BTreeMap<usize, Vec<SyntaxEvent>> {
+/// Return one event vector per function in `functions` order. Ignore events
+/// outside all function ranges.
+pub fn assign_events(functions: &[FunctionScope], events: &[SyntaxEvent]) -> Vec<Vec<SyntaxEvent>> {
     super::assign_to_functions(
         functions,
-        events.iter().filter(|event| {
-            matches!(
-                event.role,
-                SyntaxRole::Condition
-                    | SyntaxRole::LogicalCondition
-                    | SyntaxRole::Multiway
-                    | SyntaxRole::Case
-            )
-        }),
+        events.iter().filter(|event| is_event(event.role)),
         |event| event.range(),
     )
+    .into_iter()
+    .map(|bucket| bucket.into_iter().copied().collect())
+    .collect()
 }
 
 #[cfg(test)]
