@@ -1,20 +1,16 @@
 mod angular;
 mod astro;
-mod css;
 mod exports;
 mod facts;
-mod html;
 mod imports;
-mod javascript;
 mod module_facts;
 mod reexports;
 mod svelte;
 mod syntax;
-mod typescript;
 
 use tree_sitter::{Language, Tree};
 
-use super::query::QueryAnalyzer;
+use super::query::{QueryAnalyzer, handler::syntax_only};
 use super::{
     CapturedTree, FileModuleLayout, FileModuleRules, LanguageHandler, LanguageSpec,
     ResolutionFamily,
@@ -33,6 +29,7 @@ const WEB_REMAPS: &[(&str, &[&str])] = &[
 ];
 const WEB_INDEX_STEMS: &[&str] = &["index"];
 const WEB_UNRESOLVED_PREFIXES: &[&str] = &["@/", "~/", "$lib"];
+const WEB_MANIFESTS: &[&str] = &["package.json", "tsconfig.json", "jsconfig.json"];
 const WEB_MODULE_RULES: FileModuleRules = FileModuleRules {
     extensions: WEB_EXTENSIONS,
     remaps: WEB_REMAPS,
@@ -43,74 +40,60 @@ const WEB_MODULE_RULES: FileModuleRules = FileModuleRules {
     wildcard_imports_shadow: false,
 };
 
+const fn module_spec(scope: &'static str) -> LanguageSpec {
+    LanguageSpec {
+        scope,
+        resolution_family: ResolutionFamily::FileModules,
+        project_manifests: WEB_MANIFESTS,
+        file_module_rules: Some(&WEB_MODULE_RULES),
+        build,
+    }
+}
+
+const fn markup_spec(scope: &'static str) -> LanguageSpec {
+    LanguageSpec {
+        scope,
+        resolution_family: ResolutionFamily::None,
+        project_manifests: &[],
+        file_module_rules: None,
+        build,
+    }
+}
+
 pub(super) const LANGUAGE_SPECS: &[LanguageSpec] = &[
-    LanguageSpec {
-        scope: "source.js",
-        resolution_family: ResolutionFamily::FileModules,
-        project_manifests: &["package.json", "tsconfig.json", "jsconfig.json"],
-        file_module_rules: Some(&WEB_MODULE_RULES),
-        build,
-    },
-    LanguageSpec {
-        scope: "source.ts",
-        resolution_family: ResolutionFamily::FileModules,
-        project_manifests: &["package.json", "tsconfig.json", "jsconfig.json"],
-        file_module_rules: Some(&WEB_MODULE_RULES),
-        build,
-    },
-    LanguageSpec {
-        scope: "source.tsx",
-        resolution_family: ResolutionFamily::FileModules,
-        project_manifests: &["package.json", "tsconfig.json", "jsconfig.json"],
-        file_module_rules: Some(&WEB_MODULE_RULES),
-        build,
-    },
-    LanguageSpec {
-        scope: "source.angular",
-        resolution_family: ResolutionFamily::None,
-        project_manifests: &[],
-        file_module_rules: None,
-        build,
-    },
-    LanguageSpec {
-        scope: "source.html",
-        resolution_family: ResolutionFamily::None,
-        project_manifests: &[],
-        file_module_rules: None,
-        build,
-    },
-    LanguageSpec {
-        scope: "source.svelte",
-        resolution_family: ResolutionFamily::FileModules,
-        project_manifests: &["package.json", "tsconfig.json", "jsconfig.json"],
-        file_module_rules: Some(&WEB_MODULE_RULES),
-        build,
-    },
-    LanguageSpec {
-        scope: "source.astro",
-        resolution_family: ResolutionFamily::FileModules,
-        project_manifests: &["package.json", "tsconfig.json", "jsconfig.json"],
-        file_module_rules: Some(&WEB_MODULE_RULES),
-        build,
-    },
-    LanguageSpec {
-        scope: "source.css",
-        resolution_family: ResolutionFamily::None,
-        project_manifests: &[],
-        file_module_rules: None,
-        build,
-    },
+    module_spec("source.js"),
+    module_spec("source.ts"),
+    module_spec("source.tsx"),
+    markup_spec("source.angular"),
+    markup_spec("source.html"),
+    module_spec("source.svelte"),
+    module_spec("source.astro"),
+    markup_spec("source.css"),
 ];
 
 fn build(scope: &str, language: &Language) -> Result<Box<dyn LanguageHandler>> {
     match scope {
-        "source.js" => javascript::build(language),
-        "source.ts" | "source.tsx" => typescript::build(language),
+        "source.js" => build_web(
+            language,
+            &format!(
+                "{}\n{}",
+                include_str!("../queries/web.scm"),
+                include_str!("../queries/javascript.scm")
+            ),
+        ),
+        "source.ts" | "source.tsx" => build_web(
+            language,
+            &format!(
+                "{}\n{}",
+                include_str!("../queries/web.scm"),
+                include_str!("../queries/typescript.scm")
+            ),
+        ),
         "source.angular" => angular::build(language),
-        "source.html" => html::build(language),
+        "source.html" => syntax_only(language, include_str!("../queries/html.scm")),
         "source.svelte" => svelte::build(language),
         "source.astro" => astro::build(language),
-        "source.css" => css::build(language),
+        "source.css" => syntax_only(language, include_str!("../queries/css.scm")),
         _ => Err(std::io::Error::other(format!("No web analyzer for scope {scope}")).into()),
     }
 }
@@ -143,6 +126,6 @@ impl LanguageHandler for Analyzer {
     }
 }
 
-pub(super) fn build_web(language: &Language, source: &str) -> Result<Box<dyn LanguageHandler>> {
+fn build_web(language: &Language, source: &str) -> Result<Box<dyn LanguageHandler>> {
     Ok(Box::new(Analyzer::new(language, source)?))
 }

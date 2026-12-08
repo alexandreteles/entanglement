@@ -2,13 +2,12 @@ use tree_sitter::{Language, Tree};
 
 use crate::Result;
 use crate::languages::{CapturedTree, LanguageHandler};
-use crate::metrics::cyclomatic::FunctionScope;
 
 use super::super::query::{QueryAnalyzer, TokenRules};
 use super::facts::{CaptureFacts, Captures};
+use super::module_facts::add_component_surface;
 
 mod injections;
-mod scopes;
 mod semantics;
 
 const ASTRO_TOKEN_RULES: TokenRules = TokenRules {
@@ -59,19 +58,7 @@ impl LanguageHandler for Analyzer {
         semantics::finish(&mut extras, cutoff, &mut captured);
         injections::configure(root, source, cutoff, &mut captured.injections);
         captured.tokens.retain(|token| token.start_byte >= cutoff);
-        captured.functions.push(FunctionScope {
-            name: "<component>".into(),
-            range: root_range.clone(),
-            line: root.start_position().row + 1,
-        });
-        captured
-            .facts
-            .definitions
-            .push(semantics::component_definition(root_range.clone()));
-        captured
-            .facts
-            .exports
-            .push(semantics::component_export(root_range));
+        add_component_surface(root, &mut captured);
         captured
             .functions
             .sort_by_key(|function| (function.range.start, function.range.end));

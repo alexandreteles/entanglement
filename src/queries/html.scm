@@ -7,13 +7,8 @@ _ @syntax.node
 (script_element (raw_text) @injection.content
   (#set! injection.language "javascript"))
 (script_element
-  (start_tag (attribute (attribute_name) @_language (quoted_attribute_value (attribute_value) @injection.language)))
-  (raw_text) @injection.content
-  (#match? @_language "(?i)^(lang|type)$")
-  (#set! injection.language @injection.language)
-  (#set! injection.priority "1"))
-(script_element
-  (start_tag (attribute (attribute_name) @_language (attribute_value) @injection.language))
+  (start_tag (attribute (attribute_name) @_language
+    [(quoted_attribute_value (attribute_value) @injection.language) (attribute_value) @injection.language]))
   (raw_text) @injection.content
   (#match? @_language "(?i)^(lang|type)$")
   (#set! injection.language @injection.language)
@@ -46,42 +41,17 @@ _ @syntax.node
 (style_element (raw_text) @injection.content
   (#set! injection.language "css"))
 (style_element
-  (start_tag (attribute (attribute_name) @_language (quoted_attribute_value (attribute_value) @injection.language)))
+  (start_tag (attribute (attribute_name) @_language
+    [(quoted_attribute_value (attribute_value) @injection.language) (attribute_value) @injection.language]))
   (raw_text) @injection.content
   (#match? @_language "(?i)^(lang|type)$")
   (#set! injection.language @injection.language)
   (#set! injection.priority "1"))
 (style_element
-  (start_tag (attribute (attribute_name) @_language (attribute_value) @injection.language))
+  (start_tag (attribute (attribute_name) @_language
+    [(quoted_attribute_value (attribute_value) @_value) (attribute_value) @_value]))
   (raw_text) @injection.content
   (#match? @_language "(?i)^(lang|type)$")
-  (#set! injection.language @injection.language)
-  (#set! injection.priority "1"))
-(style_element
-  (start_tag (attribute (attribute_name) @_language (quoted_attribute_value (attribute_value) @_value)))
-  (raw_text) @injection.content
-  (#match? @_language "(?i)^lang$")
-  (#match? @_value "(?i)^(css|text/css)$")
-  (#set! injection.language "css")
-  (#set! injection.priority "2"))
-(style_element
-  (start_tag (attribute (attribute_name) @_language (attribute_value) @_value))
-  (raw_text) @injection.content
-  (#match? @_language "(?i)^lang$")
-  (#match? @_value "(?i)^(css|text/css)$")
-  (#set! injection.language "css")
-  (#set! injection.priority "2"))
-(style_element
-  (start_tag (attribute (attribute_name) @_type (quoted_attribute_value (attribute_value) @_value)))
-  (raw_text) @injection.content
-  (#match? @_type "(?i)^type$")
-  (#match? @_value "(?i)^(css|text/css)$")
-  (#set! injection.language "css")
-  (#set! injection.priority "2"))
-(style_element
-  (start_tag (attribute (attribute_name) @_type (attribute_value) @_value))
-  (raw_text) @injection.content
-  (#match? @_type "(?i)^type$")
   (#match? @_value "(?i)^(css|text/css)$")
   (#set! injection.language "css")
   (#set! injection.priority "2"))

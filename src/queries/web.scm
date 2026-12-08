@@ -53,7 +53,7 @@ _ @syntax.node
 (call_expression function: (identifier) @reference.call)
 (new_expression constructor: (identifier) @reference.call)
 (call_expression function: (member_expression property: (property_identifier) @reference.method))
-(member_expression object: (identifier) @reference.namespace.object property: (_) @reference.namespace.property) @reference.namespace
+(member_expression object: (identifier) property: (_)) @reference.namespace
 
 ; Imports, exports, and local binding patterns are normalized by the adapter.
 (import_statement) @import
