@@ -199,32 +199,80 @@ fn only<T>(items: impl IntoIterator<Item = T>) -> Option<T> {
     items.next().is_none().then_some(first)
 }
 
-/// Resolve captured literal resources with the shared file and alias index.
-pub(crate) fn structural_resources(
-    facts: &[FileFacts],
-) -> Vec<(
-    usize,
-    usize,
-    crate::structure::resources::ResourceFact,
-    Resolution,
-)> {
-    let graph = ProgramGraph::new(facts);
-    let views = facts.iter().map(FileFactsView::new).collect::<Vec<_>>();
-    let resources = facts
-        .iter()
-        .enumerate()
-        .flat_map(|(file, fact)| {
-            fact.contexts.iter().flat_map(move |store| {
-                store
-                    .semantic
-                    .structure_resources
-                    .iter()
-                    .cloned()
-                    .map(move |resource| (file, store.semantic.context_id, resource))
+/// Shared program graph and file views for structural resolver queries.
+pub(crate) struct StructuralResolver<'a> {
+    facts: &'a [FileFacts],
+    graph: ProgramGraph<'a>,
+    views: Vec<FileFactsView<'a>>,
+}
+
+impl<'a> StructuralResolver<'a> {
+    pub(crate) fn new(facts: &'a [FileFacts]) -> Self {
+        Self {
+            facts,
+            graph: ProgramGraph::new(facts),
+            views: facts.iter().map(FileFactsView::new).collect(),
+        }
+    }
+
+    /// Resolve captured literal resources with the shared file and alias index.
+    pub(crate) fn resources(
+        &self,
+    ) -> Vec<(
+        usize,
+        usize,
+        crate::structure::resources::ResourceFact,
+        Resolution,
+    )> {
+        let resources = self
+            .facts
+            .iter()
+            .enumerate()
+            .flat_map(|(file, fact)| {
+                fact.contexts.iter().flat_map(move |store| {
+                    store
+                        .semantic
+                        .structure_resources
+                        .iter()
+                        .cloned()
+                        .map(move |resource| (file, store.semantic.context_id, resource))
+                })
             })
-        })
-        .collect();
-    files::structural_resources(&views, &graph, resources)
+            .collect();
+        files::structural_resources(&self.views, &self.graph, resources)
+    }
+
+    /// Read selected member origins through the existing language strategies.
+    pub(crate) fn members(
+        &self,
+        snapshot: &crate::snapshot::Snapshot,
+    ) -> Vec<StructuralMemberSelection> {
+        let mut selections = php::structural_members(&self.graph, snapshot);
+        selections.extend(kotlin::structural_members(
+            &self.views,
+            &self.graph,
+            snapshot,
+        ));
+        selections
+    }
+
+    /// Read import and re-export module targets through the existing file strategy.
+    pub(crate) fn modules(&self) -> Vec<(usize, usize, usize, String, Resolution)> {
+        files::structural_modules(&self.views, &self.graph)
+    }
+
+    /// Read canonical Go package identities without selecting build-tag variants.
+    pub(crate) fn go_contexts(&self) -> BTreeMap<(usize, usize), String> {
+        packages::structural_contexts(&self.graph)
+    }
+
+    /// Read canonical language composition and inheritance relationships.
+    pub(crate) fn type_relationships(
+        &self,
+        snapshot: &crate::snapshot::Snapshot,
+    ) -> Vec<StructuralTypeRelationship> {
+        php::structural_type_relationships(&self.graph, snapshot)
+    }
 }
 
 /// A language resolver's selected origins for one effective member name.
@@ -236,32 +284,6 @@ pub(crate) struct StructuralMemberSelection {
     pub obligations: Vec<String>,
 }
 
-/// Read selected member origins through the existing language strategies.
-pub(crate) fn structural_members(
-    facts: &[FileFacts],
-    snapshot: &crate::snapshot::Snapshot,
-) -> Vec<StructuralMemberSelection> {
-    let graph = ProgramGraph::new(facts);
-    let views = facts.iter().map(FileFactsView::new).collect::<Vec<_>>();
-    let mut selections = php::structural_members(&graph, snapshot);
-    selections.extend(kotlin::structural_members(&views, &graph, snapshot));
-    selections
-}
-
-/// Read import and re-export module targets through the existing file strategy.
-pub(crate) fn structural_modules(
-    facts: &[FileFacts],
-) -> Vec<(usize, usize, usize, String, Resolution)> {
-    let graph = ProgramGraph::new(facts);
-    let views = facts.iter().map(FileFactsView::new).collect::<Vec<_>>();
-    files::structural_modules(&views, &graph)
-}
-
-/// Read canonical Go package identities without selecting build-tag variants.
-pub(crate) fn structural_go_contexts(facts: &[FileFacts]) -> BTreeMap<(usize, usize), String> {
-    packages::structural_contexts(&ProgramGraph::new(facts))
-}
-
 /// A language-resolved type relation that has no generic reference capture.
 pub(crate) struct StructuralTypeRelationship {
     pub owner: SymbolId,
@@ -269,12 +291,4 @@ pub(crate) struct StructuralTypeRelationship {
     pub name: String,
     pub kind: crate::structure::model::RelationshipKind,
     pub start: usize,
-}
-
-/// Read canonical language composition and inheritance relationships.
-pub(crate) fn structural_type_relationships(
-    facts: &[FileFacts],
-    snapshot: &crate::snapshot::Snapshot,
-) -> Vec<StructuralTypeRelationship> {
-    php::structural_type_relationships(&ProgramGraph::new(facts), snapshot)
 }

@@ -3,10 +3,11 @@ use super::*;
 pub(super) fn canonical_types(
     facts: &[FileFacts],
     source_snapshot: &crate::snapshot::Snapshot,
+    resolver: &crate::resolver::StructuralResolver<'_>,
     symbols: &SymbolTargets,
     relationships: &mut Vec<Relationship>,
 ) {
-    for relation in crate::resolver::structural_type_relationships(facts, source_snapshot) {
+    for relation in resolver.type_relationships(source_snapshot) {
         let Some(fact) = facts
             .iter()
             .find(|fact| fact.analysis.path == relation.owner.file)
@@ -70,8 +71,12 @@ pub(super) fn canonical_types(
     }
 }
 
-pub(super) fn canonical_modules(facts: &[FileFacts], relationships: &mut Vec<Relationship>) {
-    let modules = crate::resolver::structural_modules(facts);
+pub(super) fn canonical_modules(
+    facts: &[FileFacts],
+    resolver: &crate::resolver::StructuralResolver<'_>,
+    relationships: &mut Vec<Relationship>,
+) {
+    let modules = resolver.modules();
     // Replace captured edges in one pass; a file can have thousands of imports.
     let replaced = modules
         .iter()
