@@ -3,7 +3,6 @@ name = "tree-sitter-groovy"
 version = "0.0.1"
 edition = "2024"
 license = "MIT"
-links = "entanglement_groovy"
 
 [lib]
 path = "lib.rs"

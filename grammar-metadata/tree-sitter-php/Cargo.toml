@@ -3,7 +3,6 @@ name = "tree-sitter-php"
 version = "0.25.2"
 edition = "2024"
 license = "MIT"
-links = "entanglement_php"
 build = "build.rs"
 
 [lib]

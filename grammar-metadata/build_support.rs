@@ -39,25 +39,6 @@ impl GrammarBuild {
         let root =
             PathBuf::from(env::var_os("OUT_DIR").ok_or("No output directory")?).join("grammar");
         fs::create_dir_all(&root)?;
-        fs::copy(
-            source.join("tree-sitter.json"),
-            root.join("tree-sitter.json"),
-        )?;
-        for entry in fs::read_dir(&source)? {
-            let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with("LICENSE") {
-                fs::copy(entry.path(), root.join(entry.file_name()))?;
-            }
-        }
-        if source.join("queries").is_dir() {
-            fs::create_dir_all(root.join("queries"))?;
-            for entry in fs::read_dir(source.join("queries"))? {
-                let entry = entry?;
-                if entry.file_type()?.is_file() {
-                    fs::copy(entry.path(), root.join("queries").join(entry.file_name()))?;
-                }
-            }
-        }
         let mut compiler = cc::Build::new();
         compiler.std("c11");
         Ok(Self {
@@ -101,10 +82,9 @@ impl GrammarBuild {
         Ok(())
     }
 
-    /// Compile the selected parsers and expose their asset root to the parent build.
+    /// Compile the selected parsers.
     pub fn finish(self, library: &str) {
         self.compiler.compile(library);
-        println!("cargo:root={}", self.root.display());
         println!("cargo:rerun-if-changed=build.rs");
         println!("cargo:rerun-if-changed=../build_support.rs");
     }
