@@ -29,11 +29,11 @@ pub(super) const PYTHON_FILE_MODULE_RULES: FileModuleRules = FileModuleRules {
 
 pub(super) use crate::languages::SemanticStore as SemanticFacts;
 
-pub(super) fn capture(root: Node<'_>, source: &[u8]) -> SemanticFacts {
+pub(super) fn capture(root: Node<'_>, nodes: &[Node<'_>], source: &[u8]) -> SemanticFacts {
     let mut facts = SemanticFacts::default();
-    let mut occupied = definitions::collect(root, source, &mut facts);
-    occupied.extend(imports::collect(root, source, &mut facts));
-    occupied.extend(bindings::collect(root, source, &mut facts));
-    facts.references = references::collect(root, source, &occupied);
+    let mut occupied = definitions::collect(root, nodes, source, &mut facts);
+    occupied.extend(imports::collect(root, nodes, source, &mut facts));
+    occupied.extend(bindings::collect(root, nodes, source, &mut facts));
+    facts.references = references::collect(root, nodes, source, &occupied);
     facts
 }

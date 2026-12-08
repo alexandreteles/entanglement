@@ -3,12 +3,12 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use super::super::SemanticFacts;
-use super::super::syntax::{children, field, range, target_names, text};
+use super::super::syntax::{children, field, target_names, text};
 use super::scope::{add_names, push_local};
 
 pub(super) fn parameter_names(parameter: Node<'_>, source: &[u8]) -> Vec<(String, Range<usize>)> {
     match parameter.kind() {
-        "identifier" => vec![(text(parameter, source), range(parameter))],
+        "identifier" => vec![(text(parameter, source), parameter.byte_range())],
         "default_parameter" | "typed_default_parameter" => field(parameter, "name")
             .map(|name| target_names(name, source))
             .unwrap_or_default(),
@@ -84,7 +84,7 @@ fn pattern_captures(pattern: Node<'_>, source: &[u8]) -> Vec<(String, Range<usiz
                     .parent()
                     .is_some_and(|parent| parent.kind() == "class_pattern")
                 {
-                    captures.push((text(node, source), range(node)));
+                    captures.push((text(node, source), node.byte_range()));
                 }
             }
             "dotted_name" => {
@@ -93,7 +93,7 @@ fn pattern_captures(pattern: Node<'_>, source: &[u8]) -> Vec<(String, Range<usiz
                     && part.kind() == "identifier"
                     && text(*part, source) != "_"
                 {
-                    captures.push((text(*part, source), range(*part)));
+                    captures.push((text(*part, source), part.byte_range()));
                 }
             }
             "keyword_identifier" | "string" | "integer" | "float" => {}
@@ -119,25 +119,7 @@ fn dict_values(pattern: Node<'_>) -> Vec<Node<'_>> {
     values
 }
 
-pub(super) fn bind_parameters(
-    function: Node<'_>,
-    source: &[u8],
-    facts: &mut SemanticFacts,
-    excluded: &mut Vec<Range<usize>>,
-) {
-    bind_parameter_scope(function, source, facts, excluded);
-}
-
-pub(super) fn bind_lambda_parameters(
-    lambda: Node<'_>,
-    source: &[u8],
-    facts: &mut SemanticFacts,
-    excluded: &mut Vec<Range<usize>>,
-) {
-    bind_parameter_scope(lambda, source, facts, excluded);
-}
-
-fn bind_parameter_scope(
+pub(super) fn bind_parameter_scope(
     callable: Node<'_>,
     source: &[u8],
     facts: &mut SemanticFacts,
@@ -147,8 +129,8 @@ fn bind_parameter_scope(
         return;
     };
     let scope = field(callable, "body")
-        .map(range)
-        .unwrap_or_else(|| range(callable));
+        .map(|body| body.byte_range())
+        .unwrap_or_else(|| callable.byte_range());
     for parameter in children(parameters) {
         for (name, name_range) in parameter_names(parameter, source) {
             excluded.push(name_range.clone());

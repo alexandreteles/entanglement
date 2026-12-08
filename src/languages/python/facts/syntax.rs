@@ -1,32 +1,11 @@
-pub(super) use crate::languages::syntax::ancestors;
-pub(super) use crate::languages::syntax::children;
-pub(super) use crate::languages::syntax::text;
+pub(super) use super::super::syntax::is_comprehension;
+pub(super) use crate::languages::syntax::{ancestors, children, collect_named_nodes, text};
 use std::ops::Range;
 
 use tree_sitter::Node;
 
-use crate::model::ModulePath;
-
-pub(super) fn nodes(root: Node<'_>) -> Vec<Node<'_>> {
-    let mut result = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        result.push(node);
-        pending.extend(children(node));
-    }
-    result
-}
-
-pub(super) fn range(node: Node<'_>) -> Range<usize> {
-    node.start_byte()..node.end_byte()
-}
-
 pub(super) fn field<'tree>(node: Node<'tree>, name: &str) -> Option<Node<'tree>> {
     node.child_by_field_name(name)
-}
-
-pub(super) fn module_path() -> ModulePath {
-    ModulePath::default()
 }
 
 pub(super) fn body(node: Node<'_>) -> Node<'_> {
@@ -45,7 +24,7 @@ pub(super) fn target_names(node: Node<'_>, source: &[u8]) -> Vec<(String, Range<
     while let Some(item) = pending.pop() {
         match item.kind() {
             "identifier" | "as_pattern_target" => {
-                result.push((text(item, source), range(item)));
+                result.push((text(item, source), item.byte_range()));
             }
             "attribute" | "subscript" | "type" | "keyword_identifier" => {}
             "tuple_pattern"

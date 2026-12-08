@@ -4,6 +4,7 @@ mod syntax;
 use tree_sitter::{Language, Node, Tree};
 
 use super::query::QueryAnalyzer;
+use super::syntax::{collect_named_nodes, named_children};
 use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 
@@ -44,32 +45,29 @@ impl LanguageHandler for Analyzer {
                     }
                 }
             });
-        syntax::normalize_comprehension_parents(tree.root_node(), &mut shared.parents);
+        let root = tree.root_node();
+        let nodes = collect_named_nodes(root);
+        syntax::normalize_comprehension_parents(&nodes, &mut shared.parents);
         for injection in &mut shared.injections {
             if unanalyzed.contains(&(injection.range.start, injection.range.end)) {
                 injection.guest_ranges.clear();
             }
         }
 
-        let semantic = facts::capture(tree.root_node(), source);
+        let semantic = facts::capture(root, &nodes, source);
         Ok(CapturedTree::from(shared).with_semantics(semantic))
     }
 }
 
 fn changes_runtime_text(string: Node<'_>, source: &[u8]) -> bool {
-    let mut cursor = string.walk();
-    let Some(start) = string
-        .named_children(&mut cursor)
-        .find(|child| child.kind() == "string_start")
-    else {
+    let Some(start) = named_children(string).find(|child| child.kind() == "string_start") else {
         return true;
     };
     let (raw, bytes) = string_flags(start, source);
     if bytes {
         return true;
     }
-    let mut cursor = string.walk();
-    for child in string.named_children(&mut cursor) {
+    for child in named_children(string) {
         match child.kind() {
             "string_content" if has_runtime_escape(child, raw) => return true,
             "interpolation" if has_format_transform(child) => return true,
@@ -99,15 +97,12 @@ fn has_runtime_escape(content: Node<'_>, raw: bool) -> bool {
         if node.kind() == "escape_interpolation" || (!raw && node.kind() == "escape_sequence") {
             return true;
         }
-        let mut cursor = node.walk();
-        pending.extend(node.named_children(&mut cursor));
+        pending.extend(named_children(node));
     }
     false
 }
 
 fn has_format_transform(interpolation: Node<'_>) -> bool {
-    let mut cursor = interpolation.walk();
-    interpolation
-        .named_children(&mut cursor)
+    named_children(interpolation)
         .any(|child| matches!(child.kind(), "format_specifier" | "type_conversion"))
 }

@@ -1,8 +1,9 @@
 use tree_sitter::Node;
 
+use crate::languages::syntax::contains;
 use crate::model::ReferenceKind;
 
-use super::super::syntax::{ancestors, children, field, range, text};
+use super::super::syntax::{ancestors, children, field, text};
 
 pub(super) fn path_segments(node: Node<'_>, source: &[u8]) -> Vec<String> {
     match node.kind() {
@@ -91,8 +92,7 @@ pub(super) fn is_store_target(node: Node<'_>) -> bool {
         matches!(
             parent.kind(),
             "assignment" | "augmented_assignment" | "for_statement" | "for_in_clause"
-        ) && field(parent, "left").is_some_and(|target| contains(&range(target), &range(node)))
+        ) && field(parent, "left")
+            .is_some_and(|target| contains(&target.byte_range(), &node.byte_range()))
     })
 }
-
-pub(super) use crate::languages::syntax::contains;

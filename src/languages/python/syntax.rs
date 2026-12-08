@@ -2,22 +2,21 @@ use std::collections::HashMap;
 
 use tree_sitter::Node;
 
+use crate::languages::syntax::named_children;
+
 /// Normalize comprehension clauses into their logical control-flow order.
 pub(super) fn normalize_comprehension_parents(
-    root: Node<'_>,
+    nodes: &[Node<'_>],
     parents: &mut HashMap<usize, Option<usize>>,
 ) {
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
+    for &node in nodes {
         if is_comprehension(node.kind()) {
             normalize_comprehension(node, parents);
         }
-        let mut cursor = node.walk();
-        pending.extend(node.named_children(&mut cursor));
     }
 }
 
-fn is_comprehension(kind: &str) -> bool {
+pub(super) fn is_comprehension(kind: &str) -> bool {
     matches!(
         kind,
         "list_comprehension"
@@ -32,8 +31,7 @@ fn normalize_comprehension(comprehension: Node<'_>, parents: &mut HashMap<usize,
     let body = comprehension.child_by_field_name("body");
     let mut current_parent = original_parent;
     let mut final_clause = None;
-    let mut cursor = comprehension.walk();
-    for child in comprehension.named_children(&mut cursor) {
+    for child in named_children(comprehension) {
         if Some(child.id()) == body.map(|node| node.id()) {
             continue;
         }
