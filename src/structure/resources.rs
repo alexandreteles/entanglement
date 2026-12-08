@@ -85,8 +85,12 @@ fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
 }
 
 /// Resolve resources through the existing file index and retain boundary evidence.
-pub(crate) fn relationships(facts: &[FileFacts]) -> Vec<Relationship> {
-    crate::resolver::structural_resources(facts)
+pub(crate) fn relationships(
+    facts: &[FileFacts],
+    resolver: &crate::resolver::StructuralResolver<'_>,
+) -> Vec<Relationship> {
+    resolver
+        .resources()
         .into_iter()
         .map(|(file, context, resource, resolution)| {
             let path = &facts[file].analysis.path;

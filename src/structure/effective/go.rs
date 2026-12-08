@@ -37,6 +37,7 @@ struct TypeRecord<'a> {
 pub(super) fn analyze(
     facts: &[FileFacts],
     snapshot: &StructureSnapshot,
+    resolver: &crate::resolver::StructuralResolver<'_>,
     declarations: &mut [EffectiveDeclaration],
 ) {
     let records = facts
@@ -69,7 +70,7 @@ pub(super) fn analyze(
     if records.is_empty() {
         return;
     }
-    let packages = crate::resolver::structural_go_contexts(facts);
+    let packages = resolver.go_contexts();
     let signatures = method_signatures(facts, &packages);
     let contracts = declarations
         .iter()

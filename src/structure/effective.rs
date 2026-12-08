@@ -83,6 +83,7 @@ pub(crate) fn analyze(
     facts: &[FileFacts],
     snapshot: &StructureSnapshot,
     source_snapshot: &crate::snapshot::Snapshot,
+    resolver: &crate::resolver::StructuralResolver<'_>,
 ) -> Vec<EffectiveDeclaration> {
     let records: Vec<_> = facts
         .iter()
@@ -133,7 +134,7 @@ pub(crate) fn analyze(
             .filter(|(unit, _)| !ambiguous.contains(unit))
             .collect(),
         parents: parent_map(snapshot),
-        selections: crate::resolver::structural_members(facts, source_snapshot),
+        selections: resolver.members(source_snapshot),
         ambiguous,
     };
     let mut declarations = analysis
@@ -141,6 +142,6 @@ pub(crate) fn analyze(
         .iter()
         .map(|(unit, declaration)| analysis.declaration(unit, declaration))
         .collect::<Vec<_>>();
-    go::analyze(facts, snapshot, &mut declarations);
+    go::analyze(facts, snapshot, resolver, &mut declarations);
     declarations
 }

@@ -66,6 +66,7 @@ pub(crate) fn snapshot(
     facts: &[FileFacts],
     scope: &str,
     source_snapshot: &crate::snapshot::Snapshot,
+    resolver: &crate::resolver::StructuralResolver<'_>,
 ) -> StructureSnapshot {
     let symbols = symbol_targets(facts);
     let relationships = facts
@@ -84,15 +85,21 @@ pub(crate) fn snapshot(
         relationships,
         ..Default::default()
     };
-    canonical_modules(facts, &mut result.relationships);
+    canonical_modules(facts, resolver, &mut result.relationships);
     result.relationships.extend(c_family_modules::relationships(
         facts,
         &source_snapshot.c_project,
     ));
-    canonical_types(facts, source_snapshot, &symbols, &mut result.relationships);
+    canonical_types(
+        facts,
+        source_snapshot,
+        resolver,
+        &symbols,
+        &mut result.relationships,
+    );
     result
         .relationships
-        .extend(super::resources::relationships(facts));
+        .extend(super::resources::relationships(facts, resolver));
     result.relationships = deduplicate(result.relationships);
     result
 }

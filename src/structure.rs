@@ -61,10 +61,11 @@ pub(crate) fn analyze(
     scope: &str,
     source_snapshot: &crate::snapshot::Snapshot,
 ) -> StructuralReport {
-    let mut snapshot = extract::snapshot(facts, scope, source_snapshot);
+    let resolver = crate::resolver::StructuralResolver::new(facts);
+    let mut snapshot = extract::snapshot(facts, scope, source_snapshot, &resolver);
     let csharp = csharp::collect(facts, &source_snapshot.csharp, &mut snapshot);
     let graphs = graph::analyze(&snapshot);
-    let mut effective = effective::analyze(facts, &snapshot, source_snapshot);
+    let mut effective = effective::analyze(facts, &snapshot, source_snapshot, &resolver);
     effective.extend(csharp);
     effective.sort_by(|a, b| a.unit.cmp(&b.unit));
     StructuralReport {
