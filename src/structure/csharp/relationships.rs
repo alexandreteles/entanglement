@@ -82,11 +82,10 @@ pub(super) fn append(
                     .get(&(usage.range.start, usage.range.end))
                     .copied()
                     .unwrap_or(&Resolution::Unresolved);
-                let (symbol, status) = match resolution {
-                    Resolution::Exact(s) => (Some(s), ResolutionStatus::Resolved),
-                    Resolution::Ambiguous(_) => (None, ResolutionStatus::Ambiguous),
-                    Resolution::External => (None, ResolutionStatus::External),
-                    Resolution::Unresolved => (None, ResolutionStatus::Unresolved),
+                let status = crate::structure::resolution_status(resolution);
+                let symbol = match resolution {
+                    Resolution::Exact(symbol) => Some(symbol),
+                    _ => None,
                 };
                 let target =
                     symbol.and_then(|s: &SymbolId| symbols.get(&(s.file.as_str(), s.start_byte)));

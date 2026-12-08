@@ -34,62 +34,6 @@ pub fn analyze_projection(
     let (edges, boundary) = project_edges(snapshot, &selected, projection);
     let adjacency = adjacency(&units, &edges);
     let components = components(&units, &adjacency);
-    let membership: BTreeMap<&str, usize> = components
-        .iter()
-        .enumerate()
-        .flat_map(|(index, members)| members.iter().map(move |member| (member.as_str(), index)))
-        .collect();
-    let mut component_edges = vec![BTreeSet::new(); components.len()];
-    for edge in &edges {
-        let source = membership[edge.source.as_str()];
-        let target = membership[edge.target.as_str()];
-        if source != target {
-            component_edges[source].insert(target);
-        }
-    }
-    let numerator = component_edges
-        .iter()
-        .enumerate()
-        .map(|(index, _)| {
-            let mut reached = BTreeSet::from([index]);
-            let mut pending = vec![index];
-            while let Some(current) = pending.pop() {
-                for target in &component_edges[current] {
-                    if reached.insert(*target) {
-                        pending.push(*target);
-                    }
-                }
-            }
-            components[index].len() as u64
-                * reached
-                    .iter()
-                    .map(|target| components[*target].len() as u64)
-                    .sum::<u64>()
-        })
-        .sum();
-    let denominator = (units.len() as u64).pow(2);
-    let cycles = components
-        .iter()
-        .filter(|members| members.len() > 1)
-        .map(|members| {
-            let source = &members[0];
-            let target = adjacency[source]
-                .iter()
-                .find(|target| members.contains(target))
-                .unwrap();
-            let mut witness = find_path(target, source, &adjacency, &edges).unwrap();
-            witness.units.insert(0, source.clone());
-            witness
-                .evidence
-                .extend(edge_evidence(source, target, &edges));
-            witness.evidence.sort();
-            witness.evidence.dedup();
-            Cycle {
-                members: members.clone(),
-                witness,
-            }
-        })
-        .collect();
     let mut impacts: Vec<Impact> = units
         .iter()
         .enumerate()
@@ -120,20 +64,46 @@ pub fn analyze_projection(
             .map(|(target, parent)| [indices[target.as_str()], indices[parent.as_str()]])
             .collect();
     }
-    GraphAnalysis {
+    let numerator = units.len() as u64
+        + impacts
+            .iter()
+            .map(|impact| impact.dependencies.len() as u64)
+            .sum::<u64>();
+    let denominator = (units.len() as u64).pow(2);
+    let mut analysis = GraphAnalysis {
         granularity,
         projection,
         units,
         edges,
         boundary,
-        cycles,
+        cycles: Vec::new(),
         pc: PropagationCost {
             value: (denominator > 0).then(|| numerator as f64 / denominator as f64),
             numerator,
             denominator,
         },
         impacts,
-    }
+    };
+    analysis.cycles = components
+        .into_iter()
+        .filter(|members| members.len() > 1)
+        .map(|members| {
+            let source = &members[0];
+            let target = adjacency[source]
+                .iter()
+                .find(|target| members.contains(target))
+                .unwrap();
+            let mut witness = witness(&analysis, target, source).unwrap();
+            witness.units.insert(0, source.clone());
+            witness
+                .evidence
+                .extend(edge_evidence(source, target, &analysis.edges));
+            witness.evidence.sort();
+            witness.evidence.dedup();
+            Cycle { members, witness }
+        })
+        .collect();
+    analysis
 }
 
 fn project_edges(
@@ -249,29 +219,6 @@ fn predecessors(
     previous
 }
 
-fn witness_from(
-    source: &str,
-    target: &str,
-    previous: &BTreeMap<String, String>,
-    edges: &[Relationship],
-) -> Option<Witness> {
-    if !previous.contains_key(target) {
-        return None;
-    }
-    let mut units = vec![target.to_owned()];
-    while units.last().unwrap() != source {
-        units.push(previous[units.last().unwrap()].clone());
-    }
-    units.reverse();
-    let mut evidence: Vec<_> = units
-        .windows(2)
-        .flat_map(|pair| edge_evidence(&pair[0], &pair[1], edges))
-        .collect();
-    evidence.sort();
-    evidence.dedup();
-    Some(Witness { units, evidence })
-}
-
 /// Rebuild a shortest dependency path from its compact predecessor tree.
 /// Return no path when either endpoint is absent or unreachable.
 pub fn witness(graph: &GraphAnalysis, source: &str, target: &str) -> Option<Witness> {
@@ -304,13 +251,4 @@ pub fn witness(graph: &GraphAnalysis, source: &str, target: &str) -> Option<Witn
     evidence.sort();
     evidence.dedup();
     Some(Witness { units, evidence })
-}
-
-fn find_path(
-    source: &str,
-    target: &str,
-    adjacency: &BTreeMap<String, BTreeSet<String>>,
-    edges: &[Relationship],
-) -> Option<Witness> {
-    witness_from(source, target, &predecessors(source, adjacency), edges)
 }

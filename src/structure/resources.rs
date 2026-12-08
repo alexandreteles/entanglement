@@ -2,8 +2,8 @@
 
 use tree_sitter::{Node, Tree};
 
-use super::model::{Evidence, Relationship, RelationshipKind, ResolutionStatus};
-use crate::model::{FileFacts, Resolution, SemanticStore};
+use super::model::{Evidence, Relationship, RelationshipKind};
+use crate::model::{FileFacts, SemanticStore};
 
 /// One literal URL with its source range in a semantic context.
 #[derive(Clone, Debug)]
@@ -90,15 +90,8 @@ pub(crate) fn relationships(facts: &[FileFacts]) -> Vec<Relationship> {
         .into_iter()
         .map(|(file, context, resource, resolution)| {
             let path = &facts[file].analysis.path;
-            let (target, status) = match resolution {
-                Resolution::Exact(symbol) => (
-                    format!("module:{}", symbol.file),
-                    ResolutionStatus::Resolved,
-                ),
-                Resolution::External => (resource.source.clone(), ResolutionStatus::External),
-                Resolution::Ambiguous(_) => (resource.source.clone(), ResolutionStatus::Ambiguous),
-                Resolution::Unresolved => (resource.source.clone(), ResolutionStatus::Unresolved),
-            };
+            let (target, status) =
+                crate::structure::resolve_module_target(&resolution, &resource.source);
             Relationship {
                 ordered: false,
                 source: format!("module:{path}"),

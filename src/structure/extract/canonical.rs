@@ -39,17 +39,8 @@ pub(super) fn canonical_types(
             .map(|range| (range.start, range.end))
             .or_else(|| record.map(|record| (record.start, record.end)))
             .unwrap_or((relation.start, relation.start));
-        let (resolution, target_module, target_type) = match relation.target {
-            Resolution::Exact(symbol) => match symbols.get(&resolved_key(&symbol)) {
-                Some((module, target)) => {
-                    (ResolutionStatus::Resolved, module.clone(), target.clone())
-                }
-                None => (ResolutionStatus::Unresolved, relation.name.clone(), None),
-            },
-            Resolution::External => (ResolutionStatus::External, relation.name.clone(), None),
-            Resolution::Ambiguous(_) => (ResolutionStatus::Ambiguous, relation.name.clone(), None),
-            Resolution::Unresolved => (ResolutionStatus::Unresolved, relation.name.clone(), None),
-        };
+        let (resolution, target_module, target_type) =
+            resolve_symbol_target(Some(&relation.target), &relation.name, symbols);
         let contract = record.is_some_and(|record| record.public);
         let evidence = vec![Evidence {
             path: fact.analysis.path.clone(),
@@ -97,12 +88,7 @@ pub(super) fn canonical_modules(facts: &[FileFacts], relationships: &mut Vec<Rel
     for (file, start, end, source, resolution) in modules {
         let fact = &facts[file];
         let module = module_id(&fact.analysis.path);
-        let (target, status) = match resolution {
-            Resolution::Exact(symbol) => (module_id(&symbol.file), ResolutionStatus::Resolved),
-            Resolution::External => (source.clone(), ResolutionStatus::External),
-            Resolution::Ambiguous(_) => (source.clone(), ResolutionStatus::Ambiguous),
-            Resolution::Unresolved => (source.clone(), ResolutionStatus::Unresolved),
-        };
+        let (target, status) = crate::structure::resolve_module_target(&resolution, &source);
         let reexport = fact
             .contexts
             .iter()

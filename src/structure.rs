@@ -78,9 +78,36 @@ pub(crate) fn analyze(
     }
 }
 
+/// Map a resolver outcome to its structural resolution status.
+pub(crate) fn resolution_status(resolution: &crate::model::Resolution) -> model::ResolutionStatus {
+    match resolution {
+        crate::model::Resolution::Exact(_) => model::ResolutionStatus::Resolved,
+        crate::model::Resolution::External => model::ResolutionStatus::External,
+        crate::model::Resolution::Ambiguous(_) => model::ResolutionStatus::Ambiguous,
+        crate::model::Resolution::Unresolved => model::ResolutionStatus::Unresolved,
+    }
+}
+
+/// Map a module-targeting resolution to its target unit ID and status.
+pub(crate) fn resolve_module_target(
+    resolution: &crate::model::Resolution,
+    fallback: &str,
+) -> (String, model::ResolutionStatus) {
+    let target = match resolution {
+        crate::model::Resolution::Exact(symbol) => format!("module:{}", symbol.file),
+        _ => fallback.to_owned(),
+    };
+    (target, resolution_status(resolution))
+}
+
 /// Compare complete source states, including effects on unchanged files.
 pub(crate) fn compare(before: StructuralReport, mut after: StructuralReport) -> StructuralReport {
-    let mut delta = delta::compare(&before.state.snapshot, &after.state.snapshot);
+    let mut delta = delta::compare_graphs(
+        &before.state.snapshot,
+        &before.state.graphs,
+        &after.state.snapshot,
+        &after.state.graphs,
+    );
     let coverage_lost = delta
         .events
         .iter()

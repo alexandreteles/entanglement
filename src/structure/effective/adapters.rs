@@ -97,14 +97,7 @@ impl Policy {
         {
             return vec![member.clone()];
         }
-        let minimum = choices
-            .first()
-            .map(|choice| choice.provenance.len())
-            .unwrap_or(0);
-        choices
-            .into_iter()
-            .filter(|choice| choice.provenance.len() == minimum)
-            .collect()
+        selection::shallowest_choices(choices)
     }
 
     pub(super) fn inherited_contracts(&self, choices: &[EffectiveMember]) -> BTreeSet<String> {
@@ -139,13 +132,7 @@ impl Policy {
                 .chain(
                     members
                         .iter()
-                        .filter(|member| {
-                            member.member_kind.is_none()
-                                && member
-                                    .evidence
-                                    .iter()
-                                    .any(|evidence| evidence.detail == "member")
-                        })
+                        .filter(|member| selection::is_untyped_script_member(member))
                         .map(|member| format!("selection_unavailable:{}", member.name)),
                 )
                 .collect(),
