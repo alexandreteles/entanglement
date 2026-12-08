@@ -257,7 +257,6 @@ name = "entanglement"
 version = "1.1.1"
 dependencies = [
  "blake3",
- "cargo_metadata",
  "clap",
  "diffy",
  "globset",
@@ -284,7 +283,6 @@ dependencies = [
  "tree-sitter-htmlx-svelte",
  "tree-sitter-javascript",
  "tree-sitter-kotlin",
- "tree-sitter-loader",
  "tree-sitter-php 0.25.2",
  "tree-sitter-python",
  "tree-sitter-razor-modern",
@@ -305,16 +303,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys",
-]
-
-[[package]]
-name = "etcetera"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "de48cc4d1c1d97a20fd819def54b890cadde72ed3ad0c614822a0a433361be96"
-dependencies = [
- "cfg-if",
  "windows-sys",
 ]
 
@@ -441,16 +429,6 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
-
-[[package]]
-name = "libloading"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
-dependencies = [
- "cfg-if",
- "windows-link",
-]
 
 [[package]]
 name = "linux-raw-sys"
@@ -863,18 +841,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tree-sitter-highlight"
-version = "0.27.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e307e63afde73bb842097e97725f1956a88b371f7d81517557a1949a2d02d9a"
-dependencies = [
- "regex",
- "streaming-iterator",
- "thiserror",
- "tree-sitter 0.27.2",
-]
-
-[[package]]
 name = "tree-sitter-html"
 version = "0.23.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -918,28 +884,6 @@ name = "tree-sitter-language"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
-
-[[package]]
-name = "tree-sitter-loader"
-version = "0.27.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c48b9ae0df729edd97f11d659923c3eb9171db323a66fefe855508b90961a614"
-dependencies = [
- "cc",
- "etcetera",
- "libloading",
- "log",
- "once_cell",
- "regex",
- "semver",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror",
- "tree-sitter 0.27.2",
- "tree-sitter-highlight",
- "tree-sitter-tags",
-]
 
 [[package]]
 name = "tree-sitter-php"
@@ -990,19 +934,6 @@ checksum = "439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45"
 dependencies = [
  "cc",
  "tree-sitter-language",
-]
-
-[[package]]
-name = "tree-sitter-tags"
-version = "0.27.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38c7b699feb726f0533514bad73cfb7777ed8f5a1fa2c0b522942ba053ca273a"
-dependencies = [
- "memchr",
- "regex",
- "streaming-iterator",
- "thiserror",
- "tree-sitter 0.27.2",
 ]
 
 [[package]]

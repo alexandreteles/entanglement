@@ -12,27 +12,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         build.source.join("common/scanner.h"),
         build.root.join("common/scanner.h"),
     )?;
-    let mut metadata: Value =
-        serde_json::from_slice(&fs::read(build.root.join("tree-sitter.json"))?)?;
-    let grammars = metadata["grammars"]
-        .as_array_mut()
-        .ok_or("No PHP grammar metadata")?;
-    let php = grammars
-        .iter_mut()
-        .find(|grammar| grammar["name"] == "php")
-        .ok_or("No mixed PHP grammar metadata")?;
-    php["file-types"] = json!(["php", "phtml"]);
-    php["injection-regex"] = json!("^php$");
-    // Keep the PHP-only grammar available without registering the file scope twice.
-    let php_only = grammars
-        .iter_mut()
-        .find(|grammar| grammar["name"] == "php_only")
-        .ok_or("No PHP-only grammar metadata")?;
-    php_only["scope"] = json!("source.php_only");
-    fs::write(
-        build.root.join("tree-sitter.json"),
-        serde_json::to_vec_pretty(&metadata)?,
-    )?;
     for dialect in ["php", "php_only"] {
         build.parser(dialect, correct_grammar)?;
     }

@@ -1,25 +1,31 @@
+mod grammars;
 mod selection;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use tree_sitter_loader::Loader;
+use tree_sitter::Language;
 
-use super::{
-    LanguageHandler, LanguageSpec, assets, c_family, csharp, go, kotlin, php, python, rust, web,
-};
+use super::{LanguageHandler, LanguageSpec, c_family, csharp, go, kotlin, php, python, rust, web};
 use crate::Result;
 
+pub(super) struct RegisteredLanguage {
+    pub(super) name: &'static str,
+    pub(super) language: Language,
+    pub(super) handler: Box<dyn LanguageHandler>,
+    pub(super) spec: &'static LanguageSpec,
+}
+
 pub(crate) struct Registry {
-    loader: Loader,
-    handlers: HashMap<String, Box<dyn LanguageHandler>>,
-    specs: HashMap<&'static str, &'static LanguageSpec>,
+    pub(super) languages: HashMap<&'static str, RegisteredLanguage>,
+    pub(super) by_file_type: HashMap<&'static str, &'static str>,
+    pub(super) by_injection: HashMap<&'static str, &'static str>,
 }
 
 static REGISTRY: OnceLock<std::result::Result<Arc<Registry>, String>> = OnceLock::new();
 
 impl Registry {
-    /// Share one metadata loader and immutable language handlers per process.
+    /// Share immutable grammar definitions and language handlers per process.
     pub(crate) fn shared() -> Result<Arc<Self>> {
         REGISTRY
             .get_or_init(|| Self::new().map(Arc::new).map_err(|error| error.to_string()))
@@ -28,51 +34,64 @@ impl Registry {
             .map_err(|error| std::io::Error::other(error.clone()).into())
     }
 
-    /// Load grammar metadata and build handlers for supported language descriptors.
     fn new() -> Result<Self> {
-        let mut loader = Loader::new()?;
-        let grammar_root = assets::prepare(&loader)?;
-        loader.parser_lib_path = grammar_root.join("lib");
-        for grammar in assets::GRAMMAR_ROOTS {
-            loader.find_language_configurations_at_path(&grammar_root.join(grammar), false)?;
-        }
         let specs = registered_specs()?;
-        let mut handlers = HashMap::new();
-        let mut loaded_scopes = HashSet::new();
-        for (configuration, _) in loader.get_all_language_configurations() {
-            let Some(scope) = configuration.scope.as_deref() else {
+        let mut languages = HashMap::with_capacity(grammars::GRAMMARS.len());
+        let mut by_file_type = HashMap::new();
+        let mut by_injection = HashMap::new();
+        for entry in grammars::GRAMMARS {
+            let Some(spec) = specs.get(entry.scope).copied() else {
                 continue;
             };
-            let Some(spec) = specs.get(scope) else {
-                continue;
-            };
-            if !loaded_scopes.insert(scope.to_owned()) {
+            let language = (entry.language)();
+            let handler = (spec.build)(entry.scope, &language)?;
+            if languages
+                .insert(
+                    entry.scope,
+                    RegisteredLanguage {
+                        name: entry.name,
+                        language,
+                        handler,
+                        spec,
+                    },
+                )
+                .is_some()
+            {
                 return Err(std::io::Error::other(format!(
-                    "Multiple grammar configurations use registered scope {scope}"
+                    "Multiple grammar configurations use registered scope {}",
+                    entry.scope
                 ))
                 .into());
             }
-            let language = loader.language_for_configuration(configuration)?;
-            handlers.insert(scope.to_owned(), (spec.build)(scope, &language)?);
+            for file_type in entry.file_types {
+                by_file_type.entry(*file_type).or_insert(entry.scope);
+            }
+            for injection_name in entry.injection_names {
+                by_injection.entry(*injection_name).or_insert(entry.scope);
+            }
         }
-        ensure_all_specs_loaded(&specs, &handlers)?;
+        ensure_all_specs_loaded(&specs, &languages)?;
         Ok(Self {
-            loader,
-            handlers,
-            specs,
+            languages,
+            by_file_type,
+            by_injection,
         })
     }
 }
 
 fn registered_specs() -> Result<HashMap<&'static str, &'static LanguageSpec>> {
     let mut specs = HashMap::new();
-    for spec in std::iter::once(&rust::LANGUAGE_SPEC)
-        .chain(std::iter::once(&csharp::LANGUAGE_SPEC))
-        .chain(std::iter::once(&csharp::razor::LANGUAGE_SPEC))
-        .chain(std::iter::once(&python::LANGUAGE_SPEC))
-        .chain(std::iter::once(&php::LANGUAGE_SPEC))
-        .chain(std::iter::once(&go::LANGUAGE_SPEC))
-        .chain(std::iter::once(&kotlin::LANGUAGE_SPEC))
+    let single_specs = [
+        &rust::LANGUAGE_SPEC,
+        &csharp::LANGUAGE_SPEC,
+        &csharp::razor::LANGUAGE_SPEC,
+        &python::LANGUAGE_SPEC,
+        &php::LANGUAGE_SPEC,
+        &go::LANGUAGE_SPEC,
+        &kotlin::LANGUAGE_SPEC,
+    ];
+    for spec in single_specs
+        .into_iter()
         .chain(c_family::SPECS.iter())
         .chain(web::LANGUAGE_SPECS.iter())
     {
@@ -89,9 +108,9 @@ fn registered_specs() -> Result<HashMap<&'static str, &'static LanguageSpec>> {
 
 fn ensure_all_specs_loaded(
     specs: &HashMap<&'static str, &'static LanguageSpec>,
-    handlers: &HashMap<String, Box<dyn LanguageHandler>>,
+    languages: &HashMap<&'static str, RegisteredLanguage>,
 ) -> Result<()> {
-    if let Some(missing) = specs.keys().find(|scope| !handlers.contains_key(**scope)) {
+    if let Some(missing) = specs.keys().find(|scope| !languages.contains_key(**scope)) {
         return Err(std::io::Error::other(format!(
             "No grammar configuration was loaded for registered scope {missing}"
         ))
@@ -99,3 +118,7 @@ fn ensure_all_specs_loaded(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/registry.rs"]
+mod tests;
