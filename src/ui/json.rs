@@ -3,8 +3,7 @@
 use crate::metrics::selection::{Metric, Selection};
 use crate::model::AnalysisResult;
 use serde::Serialize;
-
-mod selection;
+use serde_json::Value;
 
 /// Serialize an analysis result as pretty JSON.
 ///
@@ -19,11 +18,43 @@ pub fn render(result: &AnalysisResult, selection: Selection) -> crate::Result<St
         maintainability_index_bands: &result.maintainability_index_bands,
         patch: result.patch.as_ref(),
     })?;
-    selection::project(&mut value, selection);
+    project(&mut value, selection);
     Ok(serde_json::to_string_pretty(&SelectedReport {
         metrics: value,
         structure: result.structure.as_ref(),
     })?)
+}
+
+/// Remove unselected fields only from report objects, leaving metric payloads intact.
+fn project(result: &mut Value, selection: Selection) {
+    match result {
+        Value::Array(items) => items.iter_mut().for_each(|item| project(item, selection)),
+        Value::Object(object) => {
+            object.retain(|field, _| {
+                let metric = match field.as_str() {
+                    "halstead" => Metric::Halstead,
+                    "maintainability_index" | "maintainability_index_bands" => Metric::Mi,
+                    "cyclomatic_density" => Metric::Density,
+                    "cyclomatic_complexity"
+                    | "contributions"
+                    | "added_contributions"
+                    | "removed_contributions" => Metric::Cc,
+                    "cognitive_complexity"
+                    | "cognitive_contributions"
+                    | "added_cognitive_contributions"
+                    | "removed_cognitive_contributions" => Metric::Cogc,
+                    _ => return true,
+                };
+                selection.includes(metric)
+            });
+            for field in ["files", "functions", "before", "after", "patch"] {
+                if let Some(value) = object.get_mut(field) {
+                    project(value, selection);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 #[derive(Serialize)]
@@ -37,7 +68,7 @@ struct MetricReport<'a> {
 #[derive(Serialize)]
 struct SelectedReport<'a> {
     #[serde(flatten)]
-    metrics: serde_json::Value,
+    metrics: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     structure: Option<&'a crate::structure::StructuralReport>,
 }
