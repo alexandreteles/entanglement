@@ -52,16 +52,6 @@ pub enum SyntaxRole {
     Case,
     /// A comment range.
     Comment,
-    /// A name definition.
-    Definition,
-    /// A name reference.
-    Reference,
-    /// An import declaration.
-    Import,
-    /// The content range for an injected language.
-    InjectionContent,
-    /// A language label for an injected range.
-    InjectionLanguage,
 }
 
 /// One syntax fact with a role and source position.

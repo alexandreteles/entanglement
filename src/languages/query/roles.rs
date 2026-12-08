@@ -4,14 +4,6 @@ pub(super) fn capture_role(name: &str) -> Option<SyntaxRole> {
     STANDARD_ROLES
         .iter()
         .find_map(|(capture, role)| (*capture == name).then_some(*role))
-        .or_else(|| {
-            name.starts_with("definition.")
-                .then_some(SyntaxRole::Definition)
-        })
-        .or_else(|| {
-            name.starts_with("reference.")
-                .then_some(SyntaxRole::Reference)
-        })
 }
 
 const STANDARD_ROLES: &[(&str, SyntaxRole)] = &[
@@ -54,6 +46,4 @@ const STANDARD_ROLES: &[(&str, SyntaxRole)] = &[
     ),
     ("metric.multiway", SyntaxRole::Multiway),
     ("metric.case", SyntaxRole::Case),
-    ("import", SyntaxRole::Import),
-    ("injection.content", SyntaxRole::InjectionContent),
 ];

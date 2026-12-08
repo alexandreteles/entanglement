@@ -4,17 +4,26 @@ use crate::metrics::halstead::{HalsteadToken, HalsteadTokenKind};
 
 use super::ranges::node_segments;
 
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TokenRules {
+    pub skip_kinds: &'static [&'static str],
+    pub operator_kinds: &'static [&'static str],
+}
+
 pub(super) fn capture(
     root: Node<'_>,
     source: &[u8],
     included: &[tree_sitter::Range],
+    rules: TokenRules,
 ) -> Vec<HalsteadToken> {
     let mut tokens = Vec::new();
     let mut pending = vec![root];
     let has_errors = root.has_error();
     while let Some(node) = pending.pop() {
+        let node_kind = node.kind();
         if node.is_missing()
-            || matches!(node.kind(), "jsx_text" | "html_character_reference")
+            || matches!(node_kind, "jsx_text" | "html_character_reference")
+            || rules.skip_kinds.contains(&node_kind)
             || (has_errors && node.child_count() == 0 && recovered_jsx_prose(node, source))
         {
             continue;
@@ -27,7 +36,9 @@ pub(super) fn capture(
             );
             continue;
         }
-        let kind = if node.is_named() || recovered_jsx_attribute(node) {
+        let kind = if rules.operator_kinds.contains(&node_kind) {
+            HalsteadTokenKind::Operator
+        } else if node.is_named() || recovered_jsx_attribute(node) {
             HalsteadTokenKind::Operand
         } else {
             HalsteadTokenKind::Operator

@@ -36,23 +36,7 @@ pub(super) fn remap_node_ids(captured: &mut CapturedTree, next_id: &mut usize) {
 }
 
 pub(super) fn injection_ranges(tree: &Tree, request: &InjectionRequest) -> Vec<TsRange> {
-    let ranges = request.guest_ranges.clone();
-    let parent_ranges = tree.included_ranges();
-    let parent_ranges = if parent_ranges.is_empty() {
-        vec![tree.root_node().range()]
-    } else {
-        parent_ranges
-    };
-    let mut ranges = ranges
-        .into_iter()
-        .flat_map(|range| {
-            parent_ranges
-                .iter()
-                .filter_map(move |parent| ranges::intersect(range, *parent))
-        })
-        .collect::<Vec<_>>();
-    ranges::normalize(&mut ranges);
-    ranges
+    ranges::intersect_sets(&request.guest_ranges, &ranges::included(tree))
 }
 
 pub(super) fn is_smaller(parent: &Range<usize>, child: &Range<usize>) -> bool {
