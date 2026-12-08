@@ -164,9 +164,7 @@ fn reachable(views: &[View], first: usize) -> BTreeSet<usize> {
 }
 
 pub(crate) fn extension(path: &Path, suffix: &str) -> bool {
-    path.extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case(suffix))
+    crate::snapshot::has_extension_ignore_ascii_case(path, suffix)
 }
 
 /// Find solution siblings for file candidates and the nearest standalone project otherwise.

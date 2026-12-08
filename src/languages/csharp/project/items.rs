@@ -1,20 +1,9 @@
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 /// Normalize MSBuild separators and relative parent components on every host.
 pub(super) fn path(base: &Path, value: &str) -> PathBuf {
-    let joined = base.join(value.replace('\\', "/"));
-    let mut result = PathBuf::new();
-    for component in joined.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                result.pop();
-            }
-            other => result.push(other.as_os_str()),
-        }
-    }
-    result
+    crate::snapshot::normalize_path(&base.join(value.replace('\\', "/")))
 }
 
 #[derive(Clone, Debug)]

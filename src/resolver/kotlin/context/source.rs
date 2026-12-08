@@ -26,7 +26,8 @@ impl ProjectCache {
             let (source, kind) = ["settings.gradle.kts", "settings.gradle"]
                 .iter()
                 .find_map(|name| {
-                    read_text(snapshot, &root.join(name))
+                    snapshot
+                        .read_text(&root.join(name))
                         .map(|source| (source, build::ScriptKind::for_path(Path::new(name))))
                 })
                 .unwrap_or_else(|| (String::new(), build::ScriptKind::Kotlin));
@@ -51,9 +52,11 @@ impl ProjectCache {
 
     pub(super) fn script(&mut self, path: PathBuf, snapshot: &Snapshot) -> &build::BuildFacts {
         self.scripts.entry(path.clone()).or_insert_with(|| {
-            read_text(snapshot, &path).map_or_else(build::BuildFacts::default, |source| {
-                build::parse(&source, build::ScriptKind::for_path(&path)).1
-            })
+            snapshot
+                .read_text(&path)
+                .map_or_else(build::BuildFacts::default, |source| {
+                    build::parse(&source, build::ScriptKind::for_path(&path)).1
+                })
         })
     }
 }
@@ -124,14 +127,14 @@ fn manifest_root(path: &Path, snapshot: &Snapshot, names: &[&str]) -> Option<Pat
 }
 
 fn module_name(project_root: &Path, module_root: &Path, modules: &[(String, PathBuf)]) -> String {
-    let normalized_root = normalize_path(module_root);
+    let normalized_root = crate::snapshot::normalize_path(module_root);
     if let Some((module, _)) = modules
         .iter()
-        .find(|(_, path)| normalize_path(path) == normalized_root)
+        .find(|(_, path)| crate::snapshot::normalize_path(path) == normalized_root)
     {
         return module.clone();
     }
-    if normalize_path(project_root) == normalized_root {
+    if crate::snapshot::normalize_path(project_root) == normalized_root {
         return ":".to_owned();
     }
     module_root
@@ -146,26 +149,4 @@ fn module_name(project_root: &Path, module_root: &Path, modules: &[(String, Path
         .filter(|parts| !parts.is_empty())
         .map(|parts| format!(":{}", parts.join(":")))
         .unwrap_or_else(|| ":".to_owned())
-}
-
-fn normalize_path(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normalized.pop();
-            }
-            other => normalized.push(other.as_os_str()),
-        }
-    }
-    normalized
-}
-
-fn read_text(snapshot: &Snapshot, path: &Path) -> Option<String> {
-    snapshot
-        .read(path)
-        .ok()
-        .flatten()
-        .and_then(|bytes| String::from_utf8(bytes.to_vec()).ok())
 }

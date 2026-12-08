@@ -1,6 +1,6 @@
 use crate::graph::FileFactsView;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use crate::graph::ProgramGraph;
 use crate::languages::{FileModuleLayout, FileModuleRules, ResolutionFamily};
@@ -113,20 +113,5 @@ fn remapped_extensions<'a>(extension: &str, rules: &'a FileModuleRules) -> &'a [
 }
 
 pub(in crate::resolver) fn normalize(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir if normalized.file_name().is_some() => {
-                normalized.pop();
-            }
-            Component::Prefix(_)
-            | Component::RootDir
-            | Component::Normal(_)
-            | Component::ParentDir => {
-                normalized.push(component.as_os_str());
-            }
-        }
-    }
-    normalized
+    crate::snapshot::normalize_path(path)
 }
