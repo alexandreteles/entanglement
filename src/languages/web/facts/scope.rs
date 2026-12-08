@@ -117,7 +117,16 @@ pub(super) fn nearest(node: Node<'_>, predicate: impl Fn(Node<'_>) -> bool) -> O
     nearest_from(node, false, predicate)
 }
 
-pub(super) fn nearest_from(
+pub(in crate::languages::web) fn lexical_scope(
+    node: Node<'_>,
+    root: &Range<usize>,
+) -> Range<usize> {
+    nearest_from(node, true, |item| is_function(item) || is_scope(item))
+        .map(|scope| scope.byte_range())
+        .unwrap_or_else(|| root.clone())
+}
+
+pub(in crate::languages::web) fn nearest_from(
     node: Node<'_>,
     skip_self: bool,
     predicate: impl Fn(Node<'_>) -> bool,
@@ -151,6 +160,6 @@ pub(super) fn is_function(node: Node<'_>) -> bool {
     )
 }
 
-pub(super) fn enclosing_function(node: Node<'_>) -> Option<usize> {
+pub(in crate::languages::web) fn enclosing_function(node: Node<'_>) -> Option<usize> {
     nearest_from(node, true, is_function).map(|function| function.start_byte())
 }

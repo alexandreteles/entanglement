@@ -1,4 +1,4 @@
-use crate::languages::syntax::text;
+use crate::languages::syntax::{named_children, text};
 use std::ops::Range;
 
 use tree_sitter::Node;
@@ -6,7 +6,7 @@ use tree_sitter::Node;
 use crate::languages::InjectionRequest;
 use crate::model::LocalBinding;
 
-use super::scopes::{ancestor, named_children};
+use super::super::facts::scope::nearest_from;
 
 pub(super) fn configure(
     root: Node<'_>,
@@ -21,7 +21,7 @@ pub(super) fn configure(
         let Some(body) = raw_body(root, &request.range) else {
             continue;
         };
-        let Some(element) = ancestor(body, |node| node.kind() == "jsx_element") else {
+        let Some(element) = nearest_from(body, true, |node| node.kind() == "jsx_element") else {
             continue;
         };
         let Some(opening) = element.child_by_field_name("open_tag") else {

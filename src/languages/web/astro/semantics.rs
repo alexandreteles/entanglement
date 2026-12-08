@@ -4,10 +4,10 @@ use tree_sitter::{Node, QueryCapture};
 
 use crate::languages::CapturedTree;
 use crate::metrics::SyntaxRole;
-use crate::model::{Definition, DefinitionKind, Export, ModulePath, Reference, ReferenceKind};
+use crate::model::{ModulePath, Reference, ReferenceKind};
 
+use super::super::facts::scope::{enclosing_function, lexical_scope};
 use super::Analyzer;
-use super::scopes::{call_owner, lexical_scope};
 
 #[derive(Default)]
 pub(super) struct Extras {
@@ -118,6 +118,7 @@ fn component_reference(node: Node<'_>, source: &[u8], root: &Range<usize>) -> Re
         name.split('.').map(str::to_owned).collect()
     };
     let scope = lexical_scope(node, root);
+    let owner = enclosing_function(node).unwrap_or(root.start);
     Reference {
         path,
         module: ModulePath::default(),
@@ -126,41 +127,9 @@ fn component_reference(node: Node<'_>, source: &[u8], root: &Range<usize>) -> Re
         end_byte: node.end_byte(),
         scope_start: scope.start,
         scope_end: scope.end,
-        call_owner: Some(call_owner(node, root)),
-        execution_owner: Some(call_owner(node, root)),
+        call_owner: Some(owner),
+        execution_owner: Some(owner),
         access: None,
-        context_id: 0,
-    }
-}
-
-pub(super) fn component_definition(range: Range<usize>) -> Definition {
-    Definition {
-        declaration: None,
-        name: "<component>".into(),
-        kind: DefinitionKind::Other,
-        module: ModulePath::default(),
-        start_byte: range.start,
-        end_byte: range.end,
-        scope_start: range.start,
-        scope_end: range.end,
-        is_public: true,
-        inline_module: false,
-        external_module: false,
-        context_id: 0,
-    }
-}
-
-pub(super) fn component_export(range: Range<usize>) -> Export {
-    Export {
-        source: None,
-        imported_name: None,
-        local_name: Some("<component>".into()),
-        exported_name: "default".into(),
-        namespace: false,
-        start_byte: range.start,
-        end_byte: range.end,
-        scope_start: range.start,
-        scope_end: range.end,
         context_id: 0,
     }
 }

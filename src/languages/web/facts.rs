@@ -3,7 +3,7 @@ mod definitions;
 mod exports;
 mod namespaces;
 mod references;
-mod scope;
+pub(super) mod scope;
 
 use std::collections::HashSet;
 use std::ops::Range;

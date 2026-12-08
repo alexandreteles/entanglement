@@ -6,10 +6,9 @@ use tree_sitter::{Language, Node, QueryCapture, Tree};
 
 use crate::Result;
 use crate::languages::{CapturedTree, InjectionRequest, LanguageHandler};
-use crate::metrics::cyclomatic::FunctionScope;
 use crate::metrics::halstead::HalsteadTokenKind;
 use crate::model::{
-    Definition, DefinitionKind, Export, LocalBinding, ModulePath, Reference, ReferenceKind,
+    Definition, DefinitionKind, LocalBinding, ModulePath, Reference, ReferenceKind,
 };
 
 use super::super::query::QueryAnalyzer;
@@ -57,16 +56,7 @@ impl LanguageHandler for Analyzer {
         let mut captured: CapturedTree = query.into();
 
         configure_injections(root, source, &mut captured.injections);
-        captured.functions.push(FunctionScope {
-            name: "<component>".into(),
-            range: range.clone(),
-            line: root.start_position().row + 1,
-        });
-        captured
-            .facts
-            .definitions
-            .push(component_definition(range.clone()));
-        captured.facts.exports.push(component_export(range.clone()));
+        super::module_facts::add_component_surface(root, &mut captured);
         captured.facts.definitions.extend(extras.definitions);
         captured.facts.references.extend(extras.references);
         captured.facts.locals.extend(extras.locals);
@@ -217,38 +207,6 @@ fn trim_quotes(value: &str) -> &str {
     value
         .trim()
         .trim_matches(|character| matches!(character, '\'' | '"'))
-}
-
-fn component_definition(range: Range<usize>) -> Definition {
-    Definition {
-        declaration: None,
-        name: "<component>".into(),
-        kind: DefinitionKind::Other,
-        module: ModulePath::default(),
-        start_byte: range.start,
-        end_byte: range.end,
-        scope_start: range.start,
-        scope_end: range.end,
-        is_public: true,
-        inline_module: false,
-        external_module: false,
-        context_id: 0,
-    }
-}
-
-fn component_export(range: Range<usize>) -> Export {
-    Export {
-        source: None,
-        imported_name: None,
-        local_name: Some("<component>".into()),
-        exported_name: "default".into(),
-        namespace: false,
-        start_byte: range.start,
-        end_byte: range.end,
-        scope_start: range.start,
-        scope_end: range.end,
-        context_id: 0,
-    }
 }
 
 fn component_reference(node: Node<'_>, source: &[u8], root: &Range<usize>) -> Reference {
