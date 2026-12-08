@@ -38,31 +38,27 @@ enum Target {
 }
 
 fn to_resolution(targets: Vec<Target>) -> Resolution {
-    let targets = unique_targets(targets);
-    if targets
-        .iter()
-        .any(|target| matches!(target, Target::Unresolved))
-    {
-        return Resolution::Unresolved;
-    }
-    match targets.as_slice() {
-        [] => Resolution::Unresolved,
-        [Target::Symbol(symbol)] => Resolution::Exact(symbol.clone()),
+    super::outcomes::agree_resolutions(targets.into_iter().map(|target| match target {
+        Target::Symbol(symbol) => Resolution::Exact(symbol),
+        Target::External => Resolution::External,
+        Target::Namespace(_) | Target::Unresolved => Resolution::Unresolved,
+    }))
+}
+
+fn namespace_resolution(
+    facts: &[FileFactsView<'_>],
+    targets: &[Target],
+    source: &str,
+) -> Resolution {
+    match targets {
+        [Target::Namespace(target)] => Resolution::Exact(crate::model::SymbolId {
+            file: facts[*target].analysis.path.clone(),
+            module: crate::model::ModulePath::default(),
+            name: source.to_owned(),
+            kind: crate::model::DefinitionKind::Module,
+            start_byte: 0,
+        }),
         [Target::External] => Resolution::External,
-        _ if targets
-            .iter()
-            .all(|target| matches!(target, Target::Symbol(_))) =>
-        {
-            Resolution::Ambiguous(
-                targets
-                    .into_iter()
-                    .filter_map(|target| match target {
-                        Target::Symbol(symbol) => Some(symbol),
-                        _ => None,
-                    })
-                    .collect(),
-            )
-        }
         _ => Resolution::Unresolved,
     }
 }
@@ -93,17 +89,7 @@ pub(super) fn structural_resources(
             } else {
                 index.resolve_resource(file, &resource.source)
             };
-            let resolution = match targets.as_slice() {
-                [Target::Namespace(target)] => Resolution::Exact(crate::model::SymbolId {
-                    file: facts[*target].analysis.path.clone(),
-                    module: crate::model::ModulePath::default(),
-                    name: resource.source.clone(),
-                    kind: crate::model::DefinitionKind::Module,
-                    start_byte: 0,
-                }),
-                [Target::External] => Resolution::External,
-                _ => Resolution::Unresolved,
-            };
+            let resolution = namespace_resolution(facts, &targets, &resource.source);
             (file, context, resource, resolution)
         })
         .collect()
@@ -136,17 +122,7 @@ pub(super) fn structural_modules(
             sources
                 .map(|(start, end, source)| {
                     let targets = index.resolve_module(file, source);
-                    let resolution = match targets.as_slice() {
-                        [Target::Namespace(target)] => Resolution::Exact(crate::model::SymbolId {
-                            file: facts[*target].analysis.path.clone(),
-                            module: crate::model::ModulePath::default(),
-                            name: source.clone(),
-                            kind: crate::model::DefinitionKind::Module,
-                            start_byte: 0,
-                        }),
-                        [Target::External] => Resolution::External,
-                        _ => Resolution::Unresolved,
-                    };
+                    let resolution = namespace_resolution(facts, &targets, source);
                     (file, start, end, source.clone(), resolution)
                 })
                 .collect::<Vec<_>>()

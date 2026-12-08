@@ -4,31 +4,17 @@ use super::super::{Index, ModuleKey, Target};
 
 impl Index {
     pub(in crate::resolver) fn to_resolution(&self, targets: Vec<Target>) -> Resolution {
-        let targets = unique_targets(targets)
-            .into_iter()
-            .map(|target| match target {
+        crate::resolver::outcomes::agree_resolutions(targets.into_iter().map(|target| {
+            match target {
+                Target::Symbol(symbol) => Resolution::Exact(symbol),
                 Target::Module(module) => self
                     .module_symbol(&module)
-                    .map(Target::Symbol)
-                    .unwrap_or(Target::Module(module)),
-                target => target,
-            })
-            .collect::<Vec<_>>();
-        match targets.as_slice() {
-            [Target::Symbol(symbol)] => Resolution::Exact(symbol.clone()),
-            [Target::Module(_)] => Resolution::Unresolved,
-            [Target::External] => Resolution::External,
-            [Target::Ambiguous(symbols)] => Resolution::Ambiguous(symbols.clone()),
-            [] => Resolution::Unresolved,
-            _ if targets
-                .iter()
-                .all(|target| matches!(target, Target::Symbol(_) | Target::Ambiguous(_))) =>
-            {
-                let symbols = targets.iter().flat_map(target_symbols).collect();
-                Resolution::Ambiguous(unique_symbols(symbols))
+                    .map_or(Resolution::Unresolved, Resolution::Exact),
+                Target::External => Resolution::External,
+                Target::Ambiguous(symbols) => Resolution::Ambiguous(symbols),
+                Target::Unresolved => Resolution::Unresolved,
             }
-            _ => Resolution::Unresolved,
-        }
+        }))
     }
 
     fn module_symbol(&self, module: &ModuleKey) -> Option<SymbolId> {
@@ -56,14 +42,6 @@ pub(super) fn unique_targets(mut targets: Vec<Target>) -> Vec<Target> {
     targets.sort();
     targets.dedup();
     targets
-}
-
-fn target_symbols(target: &Target) -> Vec<SymbolId> {
-    match target {
-        Target::Symbol(symbol) => vec![symbol.clone()],
-        Target::Ambiguous(symbols) => symbols.clone(),
-        Target::Module(_) | Target::External | Target::Unresolved => Vec::new(),
-    }
 }
 
 pub(super) fn unique_symbols(mut symbols: Vec<SymbolId>) -> Vec<SymbolId> {

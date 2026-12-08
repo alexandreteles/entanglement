@@ -1,10 +1,6 @@
 //! Connect proven PHP invocations to reported executable ranges.
 
 use super::*;
-use crate::model::{
-    ExecutionTarget,
-    ReferenceAccess::{Read, ReadWrite, Write},
-};
 use PhpReferenceKind as RefKind;
 use PhpSymbolKind as SymbolKind;
 
@@ -144,22 +140,15 @@ impl Index<'_> {
         {
             return;
         }
-        let ranges = match reference.access {
-            Some(Read) => [execution.getter, None],
-            Some(Write) => [execution.setter, None],
-            Some(ReadWrite) => [execution.getter, execution.setter],
-            _ => [None, None],
-        };
-        if let Some(caller_start_byte) = reference.execution_owner.or(reference.call_owner) {
-            result
-                .execution_targets
-                .extend(ranges.into_iter().flatten().map(|range| ExecutionTarget {
-                    caller_start_byte,
-                    file_index: candidate.site.file,
-                    context_id: candidate.site.context,
-                    range,
-                }));
-        }
+        let ranges =
+            crate::resolver::outcomes::accessor_execution_ranges(reference.access, execution);
+        crate::resolver::outcomes::push_execution_targets(
+            result,
+            reference,
+            candidate.site.file,
+            candidate.site.context,
+            ranges,
+        );
     }
 
     fn constructor(

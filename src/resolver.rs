@@ -17,6 +17,7 @@ mod files;
 mod indexing;
 mod kotlin;
 mod module_graph;
+mod outcomes;
 mod packages;
 mod php;
 mod resolution;

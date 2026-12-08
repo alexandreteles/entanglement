@@ -187,6 +187,21 @@ impl<'a> ProgramGraph<'a> {
         nearest.is_some_and(|function| function.start_byte == caller_start_byte)
     }
 
+    /// Return the start byte of the smallest analyzed function containing `position`.
+    pub(crate) fn enclosing_function_at(
+        &self,
+        file_index: usize,
+        position: usize,
+    ) -> Option<usize> {
+        self.facts[file_index]
+            .analysis
+            .functions
+            .iter()
+            .filter(|function| function.start_byte <= position && position < function.end_byte)
+            .min_by_key(|function| function.end_byte - function.start_byte)
+            .map(|function| function.start_byte)
+    }
+
     pub(super) fn valid_execution_target(
         &self,
         resolved_symbol: ProgramSymbolId,

@@ -45,31 +45,23 @@ impl Index<'_> {
                     dispatch,
                 );
                 let ranges = self.execution_ranges_for_reference(file, reference, candidate);
-                if !ranges.is_empty()
-                    && let Some(caller_start_byte) =
-                        reference.execution_owner.or(reference.call_owner)
-                    && dispatch == Some(CallDispatch::Direct)
-                {
-                    result
-                        .execution_targets
-                        .extend(ranges.into_iter().map(|range| ExecutionTarget {
-                            caller_start_byte,
-                            file_index: candidate.file,
-                            context_id: candidate.context_id,
-                            range,
-                        }));
+                if dispatch == Some(CallDispatch::Direct) {
+                    crate::resolver::outcomes::push_execution_targets(
+                        &mut result,
+                        reference,
+                        candidate.file,
+                        candidate.context_id,
+                        ranges,
+                    );
                 }
                 result
             }
             _ => analysis(
                 reference,
-                Resolution::Ambiguous(
+                crate::resolver::outcomes::symbols_to_resolution(
                     candidates
                         .into_iter()
-                        .map(|candidate| (*self.candidates[candidate].symbol).clone())
-                        .collect::<BTreeSet<_>>()
-                        .into_iter()
-                        .collect(),
+                        .map(|candidate| (*self.candidates[candidate].symbol).clone()),
                 ),
                 None,
             ),
@@ -98,26 +90,9 @@ impl Index<'_> {
                 self.constructor_execution_ranges(file, reference, candidate, execution)
             }
             (ReferenceKind::Value | ReferenceKind::Qualified, DeclarationKind::Property) => {
-                self.accessor_execution_ranges(reference.access, execution)
+                crate::resolver::outcomes::accessor_execution_ranges(reference.access, execution)
             }
             _ => Vec::new(),
-        }
-    }
-
-    pub(super) fn accessor_execution_ranges(
-        &self,
-        access: Option<ReferenceAccess>,
-        execution: &DeclarationExecutionFacts,
-    ) -> Vec<SourceRange> {
-        match access {
-            Some(ReferenceAccess::Write) => execution.setter.into_iter().collect(),
-            Some(ReferenceAccess::ReadWrite) => execution
-                .getter
-                .into_iter()
-                .chain(execution.setter)
-                .collect(),
-            Some(ReferenceAccess::Read) => execution.getter.into_iter().collect(),
-            None => Vec::new(),
         }
     }
 }

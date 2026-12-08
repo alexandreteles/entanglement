@@ -39,37 +39,23 @@ pub(in crate::resolver) fn structural_members(
                     .into_iter()
                     .filter_map(move |kind| {
                         let candidates = index.structural_member_candidates(owner, kind, name);
-                        let members = candidates.members;
-                        (!members.is_empty()).then(|| super::super::StructuralMemberSelection {
-                            owner: candidate.symbol.clone(),
-                            name: name.clone(),
-                            obligations: candidates
-                                .version_dependent
-                                .then(|| format!("php_version:{name}"))
-                                .into_iter()
-                                .collect(),
-                            visibility: members
-                                .iter()
-                                .map(|member| {
-                                    (
-                                        index.candidates[member.candidate].symbol.clone(),
-                                        format!(
-                                            "{:?}",
-                                            member.visibility.unwrap_or(
-                                                index.candidates[member.candidate]
-                                                    .declaration
-                                                    .visibility
-                                            )
-                                        )
-                                        .to_lowercase(),
-                                    )
-                                })
-                                .collect(),
-                            origins: members
-                                .into_iter()
-                                .map(|member| index.candidates[member.candidate].symbol.clone())
-                                .collect(),
-                        })
+                        let obligations = candidates
+                            .version_dependent
+                            .then(|| format!("php_version:{name}"))
+                            .into_iter()
+                            .collect();
+                        crate::resolver::outcomes::structural_member_selection(
+                            candidate.symbol.clone(),
+                            name.clone(),
+                            candidates.members.into_iter().map(|member| {
+                                let target = &index.candidates[member.candidate];
+                                (
+                                    target.symbol.clone(),
+                                    member.visibility.unwrap_or(target.declaration.visibility),
+                                )
+                            }),
+                            obligations,
+                        )
                     })
                 })
                 .collect::<Vec<_>>()
@@ -114,15 +100,11 @@ pub(in crate::resolver) fn structural_type_relationships(
                     } else {
                         kind
                     };
-                    let targets = candidates
-                        .into_iter()
-                        .map(|target| index.candidates[target].symbol.clone())
-                        .collect::<Vec<_>>();
-                    let target = match targets.as_slice() {
-                        [] => Resolution::Unresolved,
-                        [target] => Resolution::Exact(target.clone()),
-                        _ => Resolution::Ambiguous(targets),
-                    };
+                    let target = crate::resolver::outcomes::symbols_to_resolution(
+                        candidates
+                            .into_iter()
+                            .map(|target| index.candidates[target].symbol.clone()),
+                    );
                     super::super::StructuralTypeRelationship {
                         owner: candidate.symbol.clone(),
                         target,
