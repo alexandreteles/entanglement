@@ -40,30 +40,31 @@ pub(super) fn resolve(
                         };
                         let (resolution, dispatch) = index.resolution(file, usage);
                         let mut report = super::analysis(reference, resolution, dispatch);
-                        if let Resolution::Exact(symbol) = &report.resolution
-                            && let Some((file, context, decl)) = index
+                        let execution_target = match &report.resolution {
+                            Resolution::Exact(symbol) => index
                                 .locations
                                 .get(&(symbol.file.as_str(), symbol.start_byte))
-                            && let Some(execution) = &decl.execution
-                            && let Some(caller) = reference.execution_owner
-                        {
-                            let target = if usage.constructor {
-                                execution.constructors.first().copied()
-                            } else if usage.write {
-                                execution.setter
-                            } else {
-                                execution.getter
-                            };
-                            if let Some(range) = target {
-                                report
-                                    .execution_targets
-                                    .push(crate::model::ExecutionTarget {
-                                        caller_start_byte: caller,
-                                        file_index: *file,
-                                        context_id: *context,
-                                        range,
-                                    });
-                            }
+                                .and_then(|&(file, context, decl)| {
+                                    let execution = decl.execution.as_ref()?;
+                                    let range = if usage.constructor {
+                                        execution.constructors.first().copied()
+                                    } else if usage.write {
+                                        execution.setter
+                                    } else {
+                                        execution.getter
+                                    }?;
+                                    Some((file, context, range))
+                                }),
+                            _ => None,
+                        };
+                        if let Some((target_file, target_context, range)) = execution_target {
+                            super::outcomes::push_execution_targets(
+                                &mut report,
+                                reference,
+                                target_file,
+                                target_context,
+                                [range],
+                            );
                         }
                         report
                     })

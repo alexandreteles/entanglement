@@ -113,15 +113,10 @@ fn import_rank(
 }
 
 fn choose_best_targets(choices: Vec<(usize, Target)>) -> Vec<Target> {
-    let Some(best_rank) = choices.iter().map(|(rank, _)| *rank).min() else {
+    let Some((_, best)) = crate::resolver::outcomes::best_ranked(choices) else {
         return Vec::new();
     };
-    targets::unique_targets(
-        choices
-            .into_iter()
-            .filter_map(|(rank, target)| (rank == best_rank).then_some(target))
-            .collect(),
-    )
+    targets::unique_targets(best)
 }
 
 fn can_access_private(definition: &ModuleKey, access: &ModuleKey) -> bool {

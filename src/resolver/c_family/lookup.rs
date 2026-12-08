@@ -223,10 +223,10 @@ impl<'a> Index<'a> {
     }
 }
 
-fn target(mut symbols: BTreeSet<SymbolId>, fallback: &SymbolId) -> Resolution {
-    match symbols.len() {
-        0 => Resolution::Exact(fallback.clone()),
-        1 => Resolution::Exact(symbols.pop_first().unwrap()),
-        _ => Resolution::Ambiguous(symbols.into_iter().collect()),
+fn target(symbols: BTreeSet<SymbolId>, fallback: &SymbolId) -> Resolution {
+    if symbols.is_empty() {
+        Resolution::Exact(fallback.clone())
+    } else {
+        crate::resolver::outcomes::symbols_to_resolution(symbols)
     }
 }

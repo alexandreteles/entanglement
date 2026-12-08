@@ -100,37 +100,7 @@ fn select<'a>(members: impl Iterator<Item = &'a Member>) -> Option<Resolution> {
     if symbols.len() == 1 && members.iter().any(|item| item.conditional) {
         return Some(Resolution::Unresolved);
     }
-    Some(symbol_resolution(symbols))
+    Some(crate::resolver::outcomes::symbols_to_resolution(symbols))
 }
 
-/// Combine full context outcomes, never just their successful symbol matches.
-pub(super) fn agree(outcomes: impl IntoIterator<Item = Resolution>) -> Resolution {
-    let mut symbols = BTreeSet::new();
-    let mut external = false;
-    for outcome in outcomes {
-        match outcome {
-            Resolution::Exact(symbol) => {
-                symbols.insert(symbol);
-            }
-            Resolution::Ambiguous(items) => symbols.extend(items),
-            Resolution::External => external = true,
-            Resolution::Unresolved => return Resolution::Unresolved,
-        }
-    }
-    if external {
-        return if symbols.is_empty() {
-            Resolution::External
-        } else {
-            Resolution::Unresolved
-        };
-    }
-    symbol_resolution(symbols)
-}
-
-fn symbol_resolution(symbols: BTreeSet<SymbolId>) -> Resolution {
-    match symbols.len() {
-        0 => Resolution::Unresolved,
-        1 => Resolution::Exact(symbols.into_iter().next().expect("one symbol")),
-        _ => Resolution::Ambiguous(symbols.into_iter().collect()),
-    }
-}
+pub(super) use crate::resolver::outcomes::agree_resolutions as agree;

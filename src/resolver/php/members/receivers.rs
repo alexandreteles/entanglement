@@ -139,13 +139,6 @@ impl Index<'_> {
         file: usize,
         position: usize,
     ) -> Option<usize> {
-        self.graph
-            .file(file)
-            .analysis
-            .functions
-            .iter()
-            .filter(|function| function.start_byte <= position && position < function.end_byte)
-            .min_by_key(|function| function.end_byte - function.start_byte)
-            .map(|function| function.start_byte)
+        self.graph.enclosing_function_at(file, position)
     }
 }

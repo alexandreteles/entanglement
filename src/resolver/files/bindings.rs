@@ -44,18 +44,7 @@ pub(super) fn binding_target<'a>(
     }
 }
 
-/// Retain all candidates in the nearest scope, including ties.
-pub(super) fn best_ranked<T>(items: impl Iterator<Item = (usize, T)>) -> Option<(usize, Vec<T>)> {
-    let mut best: Option<(usize, Vec<T>)> = None;
-    for (rank, item) in items {
-        match &mut best {
-            Some((nearest, items)) if rank == *nearest => items.push(item),
-            Some((nearest, _)) if rank > *nearest => {}
-            _ => best = Some((rank, vec![item])),
-        }
-    }
-    best
-}
+pub(super) use crate::resolver::outcomes::best_ranked;
 
 pub(super) fn local_binding_rank(
     fact: &FileFactsView<'_>,

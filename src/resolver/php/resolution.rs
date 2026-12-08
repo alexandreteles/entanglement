@@ -53,8 +53,8 @@ impl Index<'_> {
         {
             return analysis(reference, Resolution::Unresolved, None);
         }
-        let resolution = match members.as_slice() {
-            [] => match self
+        let resolution = if members.is_empty() {
+            if self
                 .expanded_names(
                     Site::at(file, reference),
                     &php.name,
@@ -63,16 +63,16 @@ impl Index<'_> {
                 .iter()
                 .any(|name| self.projects.external(file, name))
             {
-                true => Resolution::External,
-                false => Resolution::Unresolved,
-            },
-            [member] => Resolution::Exact(self.candidates[member.candidate].symbol.clone()),
-            _ => Resolution::Ambiguous(
+                Resolution::External
+            } else {
+                Resolution::Unresolved
+            }
+        } else {
+            crate::resolver::outcomes::symbols_to_resolution(
                 members
                     .iter()
-                    .map(|member| self.candidates[member.candidate].symbol.clone())
-                    .collect(),
-            ),
+                    .map(|member| self.candidates[member.candidate].symbol.clone()),
+            )
         };
         let mut result = analysis(reference, resolution, None);
         if let [member] = members.as_slice() {

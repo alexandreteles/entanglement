@@ -38,8 +38,8 @@ use crate::graph::{
 };
 use crate::languages::ResolutionFamily;
 use crate::model::{
-    DefinitionKind, ExecutionTarget, Import, Reference, ReferenceAccess, ReferenceAnalysis,
-    ReferenceKind, Resolution, SourceRange, SymbolId,
+    DefinitionKind, Import, Reference, ReferenceAccess, ReferenceAnalysis, ReferenceKind,
+    Resolution, SourceRange, SymbolId,
 };
 use crate::snapshot::Snapshot;
 
@@ -86,17 +86,7 @@ pub(super) fn resolve(
     graph: &ProgramGraph<'_>,
     cache: &mut ProjectCache,
 ) -> Vec<Option<Vec<ReferenceAnalysis>>> {
-    let contexts = facts
-        .iter()
-        .map(|fact| {
-            fact.semantic()
-                .filter(|semantic| {
-                    semantic.semantic.resolution_family == Some(ResolutionFamily::KotlinModules)
-                })
-                .map(|semantic| semantic.semantic.context_id)
-                .collect::<HashSet<_>>()
-        })
-        .collect::<Vec<_>>();
+    let contexts = kotlin_contexts(facts);
     let active = facts.iter().zip(&contexts).any(|(fact, contexts)| {
         fact.references()
             .any(|reference| contexts.contains(&reference.context_id))
@@ -164,17 +154,7 @@ pub(super) fn structural_members(
     graph: &ProgramGraph<'_>,
     snapshot: &Snapshot,
 ) -> Vec<super::StructuralMemberSelection> {
-    let contexts = facts
-        .iter()
-        .map(|fact| {
-            fact.semantic()
-                .filter(|store| {
-                    store.semantic.resolution_family == Some(ResolutionFamily::KotlinModules)
-                })
-                .map(|store| store.semantic.context_id)
-                .collect::<HashSet<_>>()
-        })
-        .collect::<Vec<_>>();
+    let contexts = kotlin_contexts(facts);
     if contexts.iter().all(HashSet::is_empty) {
         return Vec::new();
     }
@@ -220,30 +200,31 @@ pub(super) fn structural_members(
                         false,
                         &mut BTreeSet::new(),
                     );
-                    (!members.is_empty()).then(|| super::StructuralMemberSelection {
-                        obligations: Vec::new(),
-                        owner: candidate.symbol.clone(),
-                        name: name.clone(),
-                        visibility: members
-                            .iter()
-                            .map(|member| {
-                                (
-                                    index.candidates[*member].symbol.clone(),
-                                    format!(
-                                        "{:?}",
-                                        candidate_visibility(&index.candidates[*member])
-                                    )
-                                    .to_lowercase(),
-                                )
-                            })
-                            .collect(),
-                        origins: members
-                            .into_iter()
-                            .map(|member| index.candidates[member].symbol.clone())
-                            .collect(),
-                    })
+                    super::outcomes::structural_member_selection(
+                        candidate.symbol.clone(),
+                        name.clone(),
+                        members.into_iter().map(|member| {
+                            let target = &index.candidates[member];
+                            (target.symbol.clone(), candidate_visibility(target))
+                        }),
+                        Vec::new(),
+                    )
                 })
                 .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+fn kotlin_contexts(facts: &[FileFactsView<'_>]) -> Vec<HashSet<usize>> {
+    facts
+        .iter()
+        .map(|fact| {
+            fact.semantic()
+                .filter(|semantic| {
+                    semantic.semantic.resolution_family == Some(ResolutionFamily::KotlinModules)
+                })
+                .map(|semantic| semantic.semantic.context_id)
+                .collect()
         })
         .collect()
 }
