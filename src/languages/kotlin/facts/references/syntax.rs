@@ -1,5 +1,5 @@
 use super::*;
-pub(crate) use crate::languages::syntax::{contains, contains_node};
+pub(crate) use crate::languages::syntax::contains_node;
 
 pub(crate) fn reference_access(node: Node<'_>, source: &[u8]) -> Option<ReferenceAccess> {
     let assignment = ancestors(node).find(|ancestor| ancestor.kind() == "assignment");
@@ -193,8 +193,4 @@ pub(crate) fn is_navigation_member(node: Node<'_>) -> bool {
 pub(crate) fn is_label(node: Node<'_>) -> bool {
     node.parent()
         .is_some_and(|parent| parent.kind() == "label" || parent.kind() == "label_reference")
-}
-
-pub(crate) fn is_excluded(range: &Range<usize>, excluded: &[Range<usize>]) -> bool {
-    excluded.iter().any(|item| contains(item, range))
 }

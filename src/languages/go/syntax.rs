@@ -1,4 +1,3 @@
-pub(super) use crate::languages::syntax::contains;
 pub(super) use crate::languages::syntax::text;
 
 use tree_sitter::Node;

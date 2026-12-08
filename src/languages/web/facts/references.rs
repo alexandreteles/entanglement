@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use tree_sitter::{Node, QueryCapture};
 
-use crate::languages::syntax::contains;
+use crate::languages::claiming::SpanSet;
 use crate::model::{ModulePath, Reference, ReferenceKind};
 
 use super::namespaces::namespace_reference;
@@ -52,20 +52,22 @@ impl CaptureFacts {
             .retain(|item| aliases.contains(item.reference.path[0].as_str()));
         self.references
             .extend(self.namespaces.iter().map(|item| item.reference.clone()));
-        let ranges = self
+        let blocked: SpanSet = self
             .import_ranges
             .iter()
             .chain(&self.export_clause_ranges)
             .chain(&self.definition_names)
-            .collect::<Vec<_>>();
-        self.references.retain(|reference| {
-            let span = reference.start_byte..reference.end_byte;
-            !ranges.iter().any(|range| contains(range, &span))
-                && !self
-                    .semantic
+            .cloned()
+            .chain(
+                self.semantic
                     .locals
                     .iter()
-                    .any(|local| local.start_byte <= span.start && span.end <= local.end_byte)
+                    .map(|local| local.start_byte..local.end_byte),
+            )
+            .collect();
+        self.references.retain(|reference| {
+            let span = reference.start_byte..reference.end_byte;
+            !blocked.contains(&span)
                 && !self.namespaces.iter().any(|item| {
                     (span == item.object || span == item.property)
                         && (item.reference.start_byte..item.reference.end_byte) != span

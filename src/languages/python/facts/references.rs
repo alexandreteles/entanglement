@@ -6,6 +6,7 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
+use crate::languages::claiming::SpanSet;
 use crate::model::{ModulePath, Reference, ReferenceKind};
 
 use super::syntax::{field, nodes, range, text};
@@ -15,8 +16,9 @@ pub(super) fn collect(root: Node<'_>, source: &[u8], excluded: &[Range<usize>]) 
     let mut capture = References {
         root,
         source,
-        excluded,
-        claimed: HashSet::new(),
+        excluded: excluded.iter().cloned().collect(),
+        claimed: SpanSet::new(),
+        exact_claimed: HashSet::new(),
         result: Vec::new(),
     };
     capture.calls(&tree);
@@ -28,8 +30,9 @@ pub(super) fn collect(root: Node<'_>, source: &[u8], excluded: &[Range<usize>]) 
 struct References<'tree, 'source> {
     root: Node<'tree>,
     source: &'source [u8],
-    excluded: &'source [Range<usize>],
-    claimed: HashSet<(usize, usize)>,
+    excluded: SpanSet,
+    claimed: SpanSet,
+    exact_claimed: HashSet<(usize, usize)>,
     result: Vec<Reference>,
 }
 
@@ -59,14 +62,8 @@ impl References<'_, '_> {
             .filter(|node| node.kind() == "identifier")
         {
             let span = range(node);
-            if self
-                .excluded
-                .iter()
-                .any(|item| paths::contains(item, &span))
-                || self
-                    .claimed
-                    .iter()
-                    .any(|(start, end)| *start <= span.start && span.end <= *end)
+            if self.excluded.contains(&span)
+                || self.claimed.contains(&span)
                 || paths::is_label(node)
                 || paths::is_attribute_label(node)
             {
@@ -84,14 +81,10 @@ impl References<'_, '_> {
 
     fn add_path(&mut self, node: Node<'_>, kind: ReferenceKind, call: Option<Node<'_>>) {
         let span = range(node);
-        if self
-            .excluded
-            .iter()
-            .any(|item| paths::contains(item, &span))
-            || !self.claimed.insert((span.start, span.end))
-        {
+        if self.excluded.contains(&span) || !self.exact_claimed.insert((span.start, span.end)) {
             return;
         }
+        self.claimed.claim(span.clone());
         let path = paths::path_segments(node, self.source);
         if !path.is_empty() {
             self.record(node, path, span, kind, call);

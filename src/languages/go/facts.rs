@@ -4,7 +4,8 @@ use tree_sitter::{Node, QueryCapture};
 
 use super::captures::{Captures, Role};
 use super::scopes;
-use super::syntax::{contains, import, is_exported, reference_path, text, type_kind};
+use super::syntax::{import, is_exported, reference_path, text, type_kind};
+use crate::languages::claiming::SpanSet;
 use crate::model::{
     Definition, DefinitionKind, LocalBinding, ModulePath, Reference, ReferenceKind,
 };
@@ -62,11 +63,9 @@ impl CaptureFacts {
                 item.start_byte,
             )
         });
-        let mut claimed = self.occupied;
+        let mut claimed: SpanSet = self.occupied.into_iter().collect();
         for reference in self.references {
-            let span = reference.start_byte..reference.end_byte;
-            if !claimed.iter().any(|range| contains(range, &span)) {
-                claimed.push(span);
+            if claimed.claim(reference.start_byte..reference.end_byte) {
                 self.semantic.references.push(reference);
             }
         }

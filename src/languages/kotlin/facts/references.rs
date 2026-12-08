@@ -1,4 +1,5 @@
 use super::*;
+use crate::languages::claiming::SpanSet;
 
 mod syntax;
 pub(super) use syntax::*;
@@ -58,17 +59,12 @@ pub(in crate::languages::kotlin::facts) fn collect_references(
         )
     });
 
-    let mut claimed = Vec::with_capacity(candidates.len());
+    let mut claimed: SpanSet = excluded.iter().cloned().collect();
     let mut references = Vec::with_capacity(candidates.len());
     for candidate in candidates {
-        if is_excluded(&candidate.range, excluded)
-            || claimed
-                .iter()
-                .any(|range| contains(range, &candidate.range))
-        {
+        if !claimed.claim(candidate.range.clone()) {
             continue;
         }
-        claimed.push(candidate.range.clone());
         references.push(reference(
             candidate.path,
             candidate.range,
