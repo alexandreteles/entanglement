@@ -46,19 +46,11 @@ fn keep_field(key: &str, selected: &str) -> bool {
 }
 
 pub(super) fn function<'a>(report: &'a Value, name: &str) -> &'a Value {
-    report["files"]
-        .as_array()
-        .expect("file reports")
-        .iter()
-        .flat_map(|file| file["functions"].as_array().into_iter().flatten())
-        .find(|function| function["name"] == name)
-        .unwrap_or_else(|| panic!("missing function {name}"))
+    super::support::report_function(report, name)
 }
 
 pub(super) fn has_recursion(function: &Value) -> bool {
-    function["cognitive_contributions"]
-        .as_array()
-        .is_some_and(|items| items.iter().any(|item| item["kind"] == "recursion"))
+    super::support::recursive(function)
 }
 
 pub(super) fn assert_json_selection(all: &Value, selected: &Value, metric: &str) {

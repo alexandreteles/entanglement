@@ -1,17 +1,7 @@
 mod support;
-use support::{file, function, report, run, write};
+use support::{file, function, has_operand_containing as has_operand, report, run, write};
 
 use serde_json::Value;
-
-fn has_operand(halstead: &Value, spelling: &str) -> bool {
-    halstead["operands"].as_array().is_some_and(|items| {
-        items.iter().any(|item| {
-            item["text"]
-                .as_str()
-                .is_some_and(|text| text.contains(spelling))
-        })
-    })
-}
 
 fn has_operand_at(halstead: &Value, spelling: &str, start_byte: usize) -> bool {
     halstead["operands"].as_array().is_some_and(|items| {

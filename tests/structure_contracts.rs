@@ -15,26 +15,12 @@ mod typescript;
 
 mod support;
 use serde_json::Value;
-use support::{patch, report, run, write};
+use support::{declaration, patch, report, run, write};
 
 fn analyze(name: &str, source: &str) -> Value {
     let root = tempfile::tempdir().unwrap();
     write(&root.path().join(name), source);
     report(&run("repo", root.path(), None, Some("structure")))
-}
-
-fn declaration<'a>(report: &'a Value, name: &str) -> &'a Value {
-    report["structure"]["effective"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|declaration| {
-            declaration["unit"]
-                .as_str()
-                .unwrap()
-                .ends_with(&format!(":{name}"))
-        })
-        .unwrap()
 }
 
 fn member<'a>(declaration: &'a Value, name: &str) -> &'a Value {

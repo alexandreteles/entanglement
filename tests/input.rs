@@ -1,37 +1,18 @@
 mod support;
-use support::write;
+use support::{patch_file, write};
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use serde_json::Value;
 
 fn run(mode: &str, path: &Path, diff: &Path) -> Result<Value, Output> {
-    let output = Command::new(env!("CARGO_BIN_EXE_entanglement"))
-        .args(["--format", "json", mode])
-        .arg(path)
-        .arg("--diff")
-        .arg(diff)
-        .output()
-        .expect("run entanglement");
+    let output = support::run(mode, path, Some(diff), None);
     if output.status.success() {
         Ok(serde_json::from_slice(&output.stdout).expect("parse JSON report"))
     } else {
         Err(output)
     }
-}
-
-fn patch_file<'a>(report: &'a Value, suffix: &str) -> &'a Value {
-    report["patch"]["files"]
-        .as_array()
-        .expect("patch files")
-        .iter()
-        .find(|file| {
-            file["path"]
-                .as_str()
-                .is_some_and(|path| path.ends_with(suffix))
-        })
-        .unwrap_or_else(|| panic!("patch report has no file ending in {suffix}"))
 }
 
 #[test]

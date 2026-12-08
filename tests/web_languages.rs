@@ -1,5 +1,5 @@
 mod support;
-use support::{file, function, recursive, report, run, write};
+use support::{file, function, patch_file as change, recursive, report, run, write};
 
 use std::path::Path;
 
@@ -9,19 +9,6 @@ fn analyze_source(root: &Path, name: &str, source: &str) -> Value {
     let path = root.join(name);
     write(&path, source);
     report(&run("file", &path, None, Some("cc,cogc,halstead")))
-}
-
-fn change<'a>(report: &'a Value, suffix: &str) -> &'a Value {
-    report["patch"]["files"]
-        .as_array()
-        .expect("patch file reports")
-        .iter()
-        .find(|change| {
-            change["path"]
-                .as_str()
-                .is_some_and(|path| path.ends_with(suffix))
-        })
-        .unwrap_or_else(|| panic!("missing patch for {suffix}"))
 }
 
 fn has_resolution(file: &Value, name: &str, status: &str) -> bool {

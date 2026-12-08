@@ -49,16 +49,7 @@ fn references_with_path<'a>(file: &'a Value, path: &[&str]) -> Vec<&'a Value> {
 }
 
 fn patch_file(report: &Value) -> &Value {
-    report["patch"]["files"]
-        .as_array()
-        .expect("patch files array")
-        .iter()
-        .find(|file| {
-            file["path"]
-                .as_str()
-                .is_some_and(|path| path.ends_with("/src/client.rs"))
-        })
-        .expect("client patch report")
+    support::patch_file(report, "/src/client.rs")
 }
 
 fn assert_patch_metrics(report: &Value) {

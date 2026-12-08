@@ -1,24 +1,11 @@
 use super::*;
 
 fn patch(path: &str, before: &str, after: &str) -> String {
-    diffy::create_patch(before, after)
-        .to_string()
-        .replacen("--- original", &format!("--- a/{path}"), 1)
-        .replacen("+++ modified", &format!("+++ b/{path}"), 1)
+    support::patch(path, Some(before), Some(after))
 }
 
 fn reference<'a>(file: &'a Value, source: &str, needle: &str) -> &'a Value {
-    let start = source
-        .match_indices(needle)
-        .next()
-        .unwrap_or_else(|| panic!("missing {needle:?}"))
-        .0;
-    file["resolution"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["start_byte"] == start)
-        .unwrap_or_else(|| panic!("missing reference at {start}"))
+    support::reference_at(file, source, needle, 0)
 }
 
 #[test]

@@ -12,22 +12,7 @@ mod rust;
 mod web;
 
 mod support;
-use serde_json::Value;
-use support::{report, run, write};
-
-fn declaration<'a>(report: &'a Value, name: &str) -> &'a Value {
-    report["structure"]["effective"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| {
-            item["unit"]
-                .as_str()
-                .unwrap()
-                .ends_with(&format!(":{name}"))
-        })
-        .unwrap()
-}
+use support::{declaration, report, run, write};
 
 #[test]
 fn all_registered_language_groups_emit_coverage() {

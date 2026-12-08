@@ -1,17 +1,5 @@
 mod support;
-use support::report;
-
-use serde_json::Value;
-
-fn function<'a>(report: &'a Value, name: &str) -> &'a Value {
-    report["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|file| file["functions"].as_array().unwrap())
-        .find(|function| function["name"] == name)
-        .unwrap_or_else(|| panic!("missing function {name}"))
-}
+use support::{report, report_function as function};
 
 #[test]
 fn marks_only_exact_direct_function_cycles() {
