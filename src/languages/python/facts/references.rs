@@ -1,5 +1,4 @@
 mod paths;
-mod scopes;
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -7,12 +6,17 @@ use std::ops::Range;
 use tree_sitter::Node;
 
 use crate::languages::claiming::SpanSet;
+use crate::languages::syntax::{contains, deduplicate};
 use crate::model::{ModulePath, Reference, ReferenceKind};
 
-use super::syntax::{field, nodes, range, text};
+use super::syntax::{ancestors, field, is_comprehension, text};
 
-pub(super) fn collect(root: Node<'_>, source: &[u8], excluded: &[Range<usize>]) -> Vec<Reference> {
-    let tree = nodes(root);
+pub(super) fn collect(
+    root: Node<'_>,
+    nodes: &[Node<'_>],
+    source: &[u8],
+    excluded: &[Range<usize>],
+) -> Vec<Reference> {
     let mut capture = References {
         root,
         source,
@@ -21,10 +25,13 @@ pub(super) fn collect(root: Node<'_>, source: &[u8], excluded: &[Range<usize>]) 
         exact_claimed: HashSet::new(),
         result: Vec::new(),
     };
-    capture.calls(&tree);
-    capture.qualified(&tree);
-    capture.values(&tree);
-    capture.finish()
+    capture.calls(nodes);
+    capture.qualified(nodes);
+    capture.values(nodes);
+    deduplicate(&mut capture.result, |item| {
+        (item.path.clone(), item.start_byte, item.end_byte)
+    });
+    capture.result
 }
 
 struct References<'tree, 'source> {
@@ -61,7 +68,7 @@ impl References<'_, '_> {
             .copied()
             .filter(|node| node.kind() == "identifier")
         {
-            let span = range(node);
+            let span = node.byte_range();
             if self.excluded.contains(&span)
                 || self.claimed.contains(&span)
                 || paths::is_label(node)
@@ -80,7 +87,7 @@ impl References<'_, '_> {
     }
 
     fn add_path(&mut self, node: Node<'_>, kind: ReferenceKind, call: Option<Node<'_>>) {
-        let span = range(node);
+        let span = node.byte_range();
         if self.excluded.contains(&span) || !self.exact_claimed.insert((span.start, span.end)) {
             return;
         }
@@ -99,8 +106,8 @@ impl References<'_, '_> {
         kind: ReferenceKind,
         call: Option<Node<'_>>,
     ) {
-        let scope = scopes::containing_scope(node, self.root);
-        let call_owner = call.and_then(|node| scopes::call_owner(node, &span));
+        let scope = containing_scope(node, self.root);
+        let call_owner = call.and_then(|node| call_owner(node, &span));
         self.result.push(Reference {
             path,
             module: ModulePath::default(),
@@ -115,11 +122,28 @@ impl References<'_, '_> {
             context_id: 0,
         });
     }
+}
 
-    fn finish(mut self) -> Vec<Reference> {
-        let mut seen = HashSet::new();
-        self.result
-            .retain(|item| seen.insert((item.path.clone(), item.start_byte, item.end_byte)));
-        self.result
-    }
+fn containing_scope(node: Node<'_>, root: Node<'_>) -> Range<usize> {
+    let reference = node.byte_range();
+    ancestors(node)
+        .find_map(|owner| {
+            let body = match owner.kind() {
+                "function_definition" | "class_definition" | "lambda" => field(owner, "body"),
+                kind if is_comprehension(kind) => Some(owner),
+                _ => None,
+            }?;
+            let scope = body.byte_range();
+            contains(&scope, &reference).then_some(scope)
+        })
+        .unwrap_or_else(|| root.byte_range())
+}
+
+fn call_owner(call: Node<'_>, target: &Range<usize>) -> Option<usize> {
+    ancestors(call)
+        .find(|node| {
+            matches!(node.kind(), "function_definition" | "lambda")
+                && field(*node, "body").is_some_and(|body| contains(&body.byte_range(), target))
+        })
+        .map(|node| node.start_byte())
 }

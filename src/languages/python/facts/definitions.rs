@@ -2,25 +2,24 @@ use std::ops::Range;
 
 use tree_sitter::Node;
 
-use crate::model::{Definition, DefinitionKind, Export, LocalBinding};
+use crate::model::{Definition, DefinitionKind, Export, LocalBinding, ModulePath};
 
 use super::SemanticFacts;
-use super::syntax::{
-    ancestors, direct_function, field, is_top_level, module_path, nodes, range, target_names, text,
-};
+use super::syntax::{ancestors, direct_function, field, is_top_level, target_names, text};
 
 pub(super) fn collect(
     root: Node<'_>,
+    nodes: &[Node<'_>],
     source: &[u8],
     facts: &mut SemanticFacts,
 ) -> Vec<Range<usize>> {
     let mut occupied = Vec::new();
-    for node in nodes(root) {
+    for &node in nodes {
         match node.kind() {
             "function_definition" | "class_definition" => {
                 if let Some(name) = field(node, "name") {
                     add_named_definition(node, name, root, source, facts);
-                    occupied.push(range(name));
+                    occupied.push(name.byte_range());
                 }
             }
             "assignment" | "augmented_assignment" => {
@@ -48,7 +47,7 @@ fn add_named_definition(
         declaration: None,
         name: name_text.clone(),
         kind: kind.clone(),
-        module: module_path(),
+        module: ModulePath::default(),
         start_byte: start,
         end_byte: node.end_byte(),
         scope_start: scope.start,
@@ -97,8 +96,8 @@ fn symbol_scope(node: Node<'_>, root: Node<'_>, module_level: bool) -> Range<usi
         .find(|item| matches!(item.kind(), "function_definition" | "class_definition"));
     owner
         .and_then(|item| field(item, "body"))
-        .map(range)
-        .unwrap_or_else(|| range(root))
+        .map(|body| body.byte_range())
+        .unwrap_or_else(|| root.byte_range())
 }
 
 fn add_module_assignment(
@@ -146,7 +145,7 @@ fn add_lambda_definition(
         declaration: None,
         name: name.clone(),
         kind: DefinitionKind::Function,
-        module: module_path(),
+        module: ModulePath::default(),
         start_byte: start,
         end_byte: lambda.end_byte(),
         scope_start: root.start_byte(),

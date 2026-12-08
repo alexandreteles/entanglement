@@ -5,7 +5,9 @@ use tree_sitter::Node;
 use crate::model::LocalBinding;
 
 use super::super::SemanticFacts;
-use super::super::syntax::{ancestors, body, field, nodes, range, target_names};
+use super::super::syntax::{
+    ancestors, body, collect_named_nodes, field, is_comprehension, target_names,
+};
 
 pub(super) fn add_target_bindings(
     node: Node<'_>,
@@ -40,30 +42,30 @@ pub(super) fn add_names(
 fn binding_scopes(node: Node<'_>, root: Node<'_>, start: usize) -> Vec<Range<usize>> {
     match binding_scope_owner(node) {
         Some(owner) if owner.kind() == "class_definition" => class_segments(owner, start),
-        Some(owner) => vec![range(body(owner))],
-        None => vec![range(root)],
+        Some(owner) => vec![body(owner).byte_range()],
+        None => vec![root.byte_range()],
     }
 }
 
 pub(super) fn binding_scope_owner(node: Node<'_>) -> Option<Node<'_>> {
     ancestors(node).find(|item| {
         matches!(item.kind(), "function_definition" | "class_definition")
-            && range(body(*item)).start <= node.start_byte()
-            && node.end_byte() <= range(body(*item)).end
+            && body(*item).start_byte() <= node.start_byte()
+            && node.end_byte() <= body(*item).end_byte()
     })
 }
 
 pub(crate) fn class_segments(class: Node<'_>, start: usize) -> Vec<Range<usize>> {
     let class_body = body(class);
-    let mut holes = nodes(class_body)
+    let mut holes = collect_named_nodes(class_body)
         .into_iter()
         .filter_map(|node| match node.kind() {
             "function_definition" | "class_definition" | "lambda" => Some(
                 field(node, "body")
-                    .map(range)
-                    .unwrap_or_else(|| range(node)),
+                    .map(|body| body.byte_range())
+                    .unwrap_or_else(|| node.byte_range()),
             ),
-            kind if super::comprehensions::is_comprehension(kind) => Some(range(node)),
+            kind if is_comprehension(kind) => Some(node.byte_range()),
             _ => None,
         })
         .filter(|item| item.start < class_body.end_byte() && start < item.end)
