@@ -67,8 +67,24 @@ pub(crate) struct Invocation {
 }
 
 /// Capture declarations, bindings and references from one preprocessing view.
-pub(crate) fn capture(tree: &Tree, source: &[u8], cpp: bool) -> SemanticStore {
+pub(crate) fn capture(
+    tree: &Tree,
+    source: &[u8],
+    cpp: bool,
+    include_structure: bool,
+) -> SemanticStore {
     let mut store = SemanticStore::default();
+    if include_structure {
+        store.semantic.structure_language =
+            Some(if cpp { "source.cpp" } else { "source.c" }.into());
+        store.semantic.structure_fingerprint = Some(crate::structure::syntax::fingerprint(
+            tree.root_node(),
+            None,
+            source,
+            &[],
+        ));
+        store.semantic.structure_errors = tree.root_node().has_error();
+    }
     let mut data = Data {
         cpp,
         errors: collect_parse_errors(tree.root_node())
@@ -105,7 +121,7 @@ pub(crate) fn capture(tree: &Tree, source: &[u8], cpp: bool) -> SemanticStore {
             | "for_range_loop"
             | "parameter_declaration"
             | "optional_parameter_declaration" => {
-                declarations::capture(node, source, &mut data, &mut store)
+                declarations::capture(node, source, &mut data, &mut store, include_structure)
             }
             "call_expression" => calls::call(node, source, &mut data, &mut store),
             "field_initializer" => {

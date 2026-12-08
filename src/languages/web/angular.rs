@@ -6,7 +6,7 @@ pub(super) use inline::inline_templates;
 use tree_sitter::{Language, Tree};
 
 use crate::Result;
-use crate::languages::{CapturedTree, LanguageHandler};
+use crate::languages::{CaptureOptions, CapturedTree, LanguageHandler};
 use crate::metrics::cyclomatic::FunctionScope;
 
 use super::super::query::{QueryAnalyzer, TokenRules};
@@ -42,8 +42,8 @@ struct Analyzer {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
-        let mut captured: CapturedTree = self.query.capture(tree, source, include_tokens).into();
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
+        let mut captured: CapturedTree = self.query.capture(tree, source, options.tokens).into();
         link_branches(tree.root_node(), &mut captured);
         captured.functions.push(FunctionScope {
             name: "<template>".into(),

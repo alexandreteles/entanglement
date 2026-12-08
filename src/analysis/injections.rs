@@ -112,17 +112,22 @@ impl Worker {
         let fragment_errors = fragment
             .as_ref()
             .map(|capture| capture.facts.semantic.structure_errors);
+        let structure = self
+            .selection
+            .includes(crate::metrics::selection::Metric::Structure);
         let mut captured = match fragment {
             Some(facts) => facts,
-            None => {
-                self.registry
-                    .capture(&choice.id, tree, source, self.selection.needs_halstead())?
-            }
+            None => self.registry.capture(
+                &choice.id,
+                tree,
+                source,
+                crate::languages::CaptureOptions {
+                    tokens: self.selection.needs_halstead(),
+                    structure,
+                },
+            )?,
         };
-        if self
-            .selection
-            .includes(crate::metrics::selection::Metric::Structure)
-        {
+        if structure {
             crate::structure::extract::capture(tree, source, &choice.id, &mut captured.facts);
             crate::structure::resources::capture(tree, source, &choice.id, &mut captured.facts);
             if let Some(errors) = fragment_errors {

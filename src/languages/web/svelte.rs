@@ -5,7 +5,7 @@ use std::ops::Range;
 use tree_sitter::{Language, Node, QueryCapture, Tree};
 
 use crate::Result;
-use crate::languages::{CapturedTree, InjectionRequest, LanguageHandler};
+use crate::languages::{CaptureOptions, CapturedTree, InjectionRequest, LanguageHandler};
 use crate::metrics::halstead::HalsteadTokenKind;
 use crate::model::{
     Definition, DefinitionKind, LocalBinding, ModulePath, Reference, ReferenceKind,
@@ -44,13 +44,13 @@ struct Analyzer {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let root = tree.root_node();
         let range = root.byte_range();
         let mut extras = Extras::default();
         let query = self
             .query
-            .capture_with(tree, source, include_tokens, |_, captures, bytes| {
+            .capture_with(tree, source, options.tokens, |_, captures, bytes| {
                 extras.record(self, captures, bytes, range.clone());
             });
         let mut captured: CapturedTree = query.into();

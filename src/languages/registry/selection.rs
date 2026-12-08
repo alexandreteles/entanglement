@@ -33,13 +33,12 @@ impl Registry {
     }
 
     /// Run the registered language query and return normalized syntax facts.
-    /// Collect Halstead terminal tokens only when `include_tokens` is true.
     pub(crate) fn capture(
         &self,
         id: &str,
         tree: &Tree,
         source: &[u8],
-        include_tokens: bool,
+        options: crate::languages::CaptureOptions,
     ) -> Result<CapturedTree> {
         self.languages
             .get(id)
@@ -47,7 +46,7 @@ impl Registry {
                 std::io::Error::other(format!("No analyzer is registered for language {id}")).into()
             })?
             .handler
-            .capture(tree, source, include_tokens)
+            .capture(tree, source, options)
     }
 
     /// Return all manifest names declared by registered language descriptors.

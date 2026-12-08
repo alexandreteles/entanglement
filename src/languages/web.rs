@@ -12,7 +12,7 @@ use tree_sitter::{Language, Tree};
 
 use super::query::{QueryAnalyzer, handler::syntax_only};
 use super::{
-    CapturedTree, FileModuleLayout, FileModuleRules, LanguageHandler, LanguageSpec,
+    CaptureOptions, CapturedTree, FileModuleLayout, FileModuleRules, LanguageHandler, LanguageSpec,
     ResolutionFamily,
 };
 use crate::Result;
@@ -112,11 +112,11 @@ impl Analyzer {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let mut facts = facts::CaptureFacts::new(tree.root_node().byte_range());
         let query = self
             .query
-            .capture_with(tree, source, include_tokens, |_, captures, bytes| {
+            .capture_with(tree, source, options.tokens, |_, captures, bytes| {
                 facts.record(&self.captures, captures, bytes);
             });
         let semantic = facts.finish(tree.root_node());

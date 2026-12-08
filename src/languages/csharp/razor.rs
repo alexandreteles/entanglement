@@ -31,8 +31,13 @@ fn build(_: &str, language: &Language) -> crate::Result<Box<dyn LanguageHandler>
     Ok(Box::new(Razor(QueryAnalyzer::new(language, &query)?)))
 }
 impl LanguageHandler for Razor {
-    fn capture(&self, tree: &Tree, source: &[u8], tokens: bool) -> crate::Result<CapturedTree> {
-        let mut captured = CapturedTree::from(self.0.capture(tree, source, tokens));
+    fn capture(
+        &self,
+        tree: &Tree,
+        source: &[u8],
+        options: crate::languages::CaptureOptions,
+    ) -> crate::Result<CapturedTree> {
+        let mut captured = CapturedTree::from(self.0.capture(tree, source, options.tokens));
         let root = tree.root_node();
         captured.functions.push(FunctionScope {
             name: "<render>".into(),

@@ -3,10 +3,8 @@ mod adapter_ownership;
 mod adapter_relations;
 mod adapter_visibility;
 mod c_family_modules;
-mod c_family_types;
 mod canonical;
 mod facts;
-mod fingerprint;
 mod ownership;
 mod references;
 mod relationship_capture;
@@ -21,42 +19,11 @@ use facts::{coverage, symbol_targets, units};
 use relationship_capture::capture_relationships;
 
 use super::model::*;
-use super::types::TypeExpression;
+pub(crate) use super::syntax::{SyntaxDeclaration, SyntaxRelation};
 use crate::model::{
     Definition, FileFacts, Reference, ReferenceKind, Resolution, SemanticStore, SymbolId,
 };
 pub(crate) use capture::capture;
-
-#[derive(Clone, Debug)]
-pub(crate) struct SyntaxRelation {
-    pub start: usize,
-    pub end: usize,
-    pub kind: RelationshipKind,
-    pub ordered: bool,
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct SyntaxDeclaration {
-    pub start: usize,
-    pub end: usize,
-    pub body_start: Option<usize>,
-    pub name: String,
-    pub fingerprint: Option<String>,
-    pub owner: Vec<String>,
-    pub kind: String,
-    pub is_type: bool,
-    pub public: bool,
-    pub required: bool,
-    pub optional: bool,
-    pub receiver: Option<String>,
-    pub impl_trait: Option<String>,
-    pub signature: Option<signatures::MethodSignature>,
-    pub member_kind: Option<String>,
-    pub types: Vec<TypeExpression>,
-    pub type_ranges: Vec<(usize, usize)>,
-    pub relations: Vec<SyntaxRelation>,
-    pub alias: Option<TypeExpression>,
-}
 
 type SymbolTargets = BTreeMap<(String, usize, String), (String, Option<String>)>;
 

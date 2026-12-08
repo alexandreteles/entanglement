@@ -1,6 +1,6 @@
 //! C# syntax and source evidence from the upstream grammar.
 use super::query::QueryAnalyzer;
-use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
+use super::{CaptureOptions, CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 use tree_sitter::{Language, Tree};
 
@@ -48,8 +48,8 @@ fn query(language: &Language) -> Result<&'static QueryAnalyzer> {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
-        let mut captured = CapturedTree::from(self.0.capture(tree, source, include_tokens));
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
+        let mut captured = CapturedTree::from(self.0.capture(tree, source, options.tokens));
         scopes::complete(tree.root_node(), source, &mut captured);
         captured.facts = facts::capture(tree.root_node(), source, &captured.functions);
         let ranges = tree.included_ranges();
@@ -61,7 +61,7 @@ impl LanguageHandler for Analyzer {
                     .any(|r| r.start_byte <= line.range.start && line.range.end <= r.end_byte)
             })
             .collect::<Vec<_>>();
-        script::capture(&directives, &mut captured, include_tokens);
+        script::capture(&directives, &mut captured, options.tokens);
         captured
             .facts
             .semantic

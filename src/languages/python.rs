@@ -5,7 +5,7 @@ use tree_sitter::{Language, Node, Tree};
 
 use super::query::QueryAnalyzer;
 use super::syntax::{collect_named_nodes, named_children};
-use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
+use super::{CaptureOptions, CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 
 const PYTHON_PROJECT_MANIFESTS: &[&str] = &["pyproject.toml", "setup.py", "setup.cfg"];
@@ -31,11 +31,11 @@ struct Analyzer {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let mut unanalyzed = Vec::new();
         let mut shared = self
             .query
-            .capture_with(tree, source, include_tokens, |_, captures, _| {
+            .capture_with(tree, source, options.tokens, |_, captures, _| {
                 for capture in captures
                     .iter()
                     .filter(|item| Some(item.index) == self.content)

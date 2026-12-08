@@ -1,24 +1,20 @@
 use super::{SyntaxDeclaration, SyntaxRelation, adapters};
 use crate::model::SemanticStore;
+use crate::structure::syntax::fingerprint;
 use crate::structure::types::TypeExpression;
 use tree_sitter::{Node, Tree};
 
 /// Add source structure to the existing semantic context before resolution.
 pub(crate) fn capture(tree: &Tree, source: &[u8], language: &str, facts: &mut SemanticStore) {
-    facts.semantic.structure_language = Some(language.to_owned());
-    facts.semantic.structure_fingerprint = Some(super::fingerprint::syntax(
-        tree.root_node(),
-        None,
-        source,
-        &[],
-    ));
-    facts.semantic.structure_errors = tree.root_node().has_error();
-    if language == "source.cs" {
-        super::fingerprint::csharp(tree.root_node(), source, facts);
+    if matches!(language, "source.c" | "source.cpp") && facts.semantic.structure_language.is_some()
+    {
         return;
     }
-    if matches!(language, "source.c" | "source.cpp") {
-        super::c_family_types::capture(tree, source, facts);
+    facts.semantic.structure_language = Some(language.to_owned());
+    facts.semantic.structure_fingerprint = Some(fingerprint(tree.root_node(), None, source, &[]));
+    facts.semantic.structure_errors = tree.root_node().has_error();
+    if language == "source.cs" {
+        crate::structure::csharp::fingerprints(tree.root_node(), source, facts);
         return;
     }
     visit(tree.root_node(), source, &[], facts);
@@ -104,23 +100,14 @@ fn implementation(node: Node<'_>, source: &[u8]) -> Option<SyntaxDeclaration> {
         end: node.end_byte(),
         body_start: body_node(node).map(|body| body.start_byte()),
         name: "@impl".to_owned(),
-        fingerprint: None,
         owner: vec![target_name],
         kind: "impl".to_owned(),
-        is_type: false,
         public: true,
-        required: false,
-        optional: false,
-        receiver: None,
-        member_kind: None,
-        signature: None,
         impl_trait: node
             .child_by_field_name("trait")
             .map(|trait_node| text(trait_node, source)),
-        types: Vec::new(),
-        type_ranges: Vec::new(),
         relations,
-        alias: None,
+        ..Default::default()
     })
 }
 
@@ -183,12 +170,7 @@ fn declaration(
         start: range.start_byte(),
         end: range.end_byte(),
         body_start: body.map(|body| body.start_byte()),
-        fingerprint: Some(super::fingerprint::syntax(
-            node,
-            Some(name_node),
-            source,
-            owners,
-        )),
+        fingerprint: Some(fingerprint(node, Some(name_node), source, owners)),
         name,
         owner,
         kind: kind.to_owned(),

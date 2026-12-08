@@ -94,9 +94,15 @@ impl CapturedTree {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct CaptureOptions {
+    pub tokens: bool,
+    pub structure: bool,
+}
+
 pub(crate) trait LanguageHandler: Send + Sync {
-    /// Capture syntax facts, optionally collecting Halstead terminal tokens.
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree>;
+    /// Capture syntax facts, optionally collecting Halstead tokens and structure facts.
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree>;
 }
 
 /// Resolver behavior and relative-file rules declared by a language descriptor.

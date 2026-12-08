@@ -12,7 +12,7 @@ use tree_sitter::{Language, Node, Tree};
 
 use super::query::{QueryAnalyzer, QueryFacts};
 use super::syntax::{deduplicate, text as node_text};
-use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
+use super::{CaptureOptions, CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 use crate::model::{Definition, DefinitionKind, ReferenceKind};
 
@@ -103,7 +103,7 @@ struct CaptureFacts<'a> {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let mut facts = CaptureFacts {
             source,
             ..Default::default()
@@ -114,7 +114,7 @@ impl LanguageHandler for Analyzer {
                 facts.record_semantics(&self.captures, captures, source);
                 facts.record_tags(&self.captures, captures, source);
             });
-        Ok(facts.finish(tree, common, include_tokens))
+        Ok(facts.finish(tree, common, options.tokens))
     }
 }
 
