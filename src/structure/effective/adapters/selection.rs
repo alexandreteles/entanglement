@@ -38,6 +38,10 @@ pub(super) fn script_choice(
             .cloned()
             .collect();
     }
+    shallowest_choices(choices)
+}
+
+pub(super) fn shallowest_choices(choices: Vec<EffectiveMember>) -> Vec<EffectiveMember> {
     let minimum = choices
         .iter()
         .map(|member| member.provenance.len())
@@ -47,6 +51,14 @@ pub(super) fn script_choice(
         .into_iter()
         .filter(|member| member.provenance.len() == minimum)
         .collect()
+}
+
+pub(super) fn is_untyped_script_member(member: &EffectiveMember) -> bool {
+    member.member_kind.is_none()
+        && member
+            .evidence
+            .iter()
+            .any(|evidence| evidence.detail == "member")
 }
 
 pub(super) fn ambiguous_members(members: &[EffectiveMember], code: &str) -> Vec<String> {
@@ -73,13 +85,10 @@ impl Policy {
             return Vec::new();
         }
         if matches!(self, Self::ScriptClass) {
-            for member in members.iter_mut().filter(|member| {
-                member.member_kind.is_none()
-                    && member
-                        .evidence
-                        .iter()
-                        .any(|evidence| evidence.detail == "member")
-            }) {
+            for member in members
+                .iter_mut()
+                .filter(|member| is_untyped_script_member(member))
+            {
                 member.body = None;
             }
         }

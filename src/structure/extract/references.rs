@@ -16,15 +16,7 @@ fn target(
     {
         return (ResolutionStatus::Unresolved, written, None);
     }
-    match resolved.map(|item| &item.resolution) {
-        Some(Resolution::Exact(symbol)) => match symbols.get(&resolved_key(symbol)) {
-            Some((module, target)) => (ResolutionStatus::Resolved, module.clone(), target.clone()),
-            None => (ResolutionStatus::Unresolved, written, None),
-        },
-        Some(Resolution::External) => (ResolutionStatus::External, written, None),
-        Some(Resolution::Ambiguous(_)) => (ResolutionStatus::Ambiguous, written, None),
-        _ => (ResolutionStatus::Unresolved, written, None),
-    }
+    resolve_symbol_target(resolved.map(|item| &item.resolution), &written, symbols)
 }
 
 pub(super) fn reference_relationships(

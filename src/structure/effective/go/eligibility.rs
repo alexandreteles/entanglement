@@ -13,11 +13,7 @@ pub(super) fn eligible(
         && !declaration.obligations.iter().any(|obligation| {
             obligation.starts_with("unresolved:") || obligation.starts_with("promotion_ambiguous")
         })
-        && !record.record.types.iter().any(|expression| {
-            expression.form.contains("type_parameter")
-                || expression.text.contains('~')
-                || expression.text.contains('|')
-        })
+        && !has_generic_or_constraint_type(record)
         && constraints_known(record, records, snapshot)
         && snapshot
             .relationships
@@ -42,13 +38,7 @@ fn constraints_known(
         let Some(record) = records.get(&unit) else {
             return false;
         };
-        if record.store.semantic.structure_errors
-            || record.record.types.iter().any(|expression| {
-                expression.form.contains("type_parameter")
-                    || expression.text.contains('~')
-                    || expression.text.contains('|')
-            })
-        {
+        if record.store.semantic.structure_errors || has_generic_or_constraint_type(record) {
             return false;
         }
         if !direct_constraints_known(record, records, snapshot) {
@@ -67,6 +57,14 @@ fn constraints_known(
         );
     }
     true
+}
+
+fn has_generic_or_constraint_type(record: &TypeRecord<'_>) -> bool {
+    record.record.types.iter().any(|expression| {
+        expression.form.contains("type_parameter")
+            || expression.text.contains('~')
+            || expression.text.contains('|')
+    })
 }
 
 fn direct_constraints_known(

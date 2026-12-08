@@ -168,6 +168,25 @@ fn resolved_key(symbol: &SymbolId) -> (String, usize, String) {
     (symbol.file.clone(), symbol.start_byte, symbol.name.clone())
 }
 
+pub(super) fn resolve_symbol_target(
+    resolution: Option<&Resolution>,
+    written: &str,
+    symbols: &SymbolTargets,
+) -> (ResolutionStatus, String, Option<String>) {
+    match resolution {
+        Some(Resolution::Exact(symbol)) => match symbols.get(&resolved_key(symbol)) {
+            Some((module, target)) => (ResolutionStatus::Resolved, module.clone(), target.clone()),
+            None => (ResolutionStatus::Unresolved, written.to_owned(), None),
+        },
+        Some(other) => (
+            crate::structure::resolution_status(other),
+            written.to_owned(),
+            None,
+        ),
+        None => (ResolutionStatus::Unresolved, written.to_owned(), None),
+    }
+}
+
 pub(super) fn deduplicate(relationships: Vec<Relationship>) -> Vec<Relationship> {
     let mut edges = BTreeMap::<_, Relationship>::new();
     for relationship in relationships {

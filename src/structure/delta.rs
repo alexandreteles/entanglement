@@ -22,14 +22,38 @@ use order::compare_order;
 ///
 /// A lost unit or reduced coverage prevents claims of structural improvement.
 /// Renames without a stable identity remain unmatched.
+#[allow(dead_code)]
 pub fn compare(before: &StructureSnapshot, after: &StructureSnapshot) -> StructuralDelta {
+    compare_graphs(
+        before,
+        &graph::analyze(before),
+        after,
+        &graph::analyze(after),
+    )
+}
+
+/// Compare snapshots using precomputed projection graphs.
+pub fn compare_graphs(
+    before: &StructureSnapshot,
+    before_graphs: &[GraphAnalysis],
+    after: &StructureSnapshot,
+    after_graphs: &[GraphAnalysis],
+) -> StructuralDelta {
     let mut events = Vec::new();
-    for granularity in [UnitKind::Module, UnitKind::Type] {
-        for projection in [Projection::Contract, Projection::Full] {
-            let previous = graph::analyze_projection(before, granularity, projection);
-            let current = graph::analyze_projection(after, granularity, projection);
-            compare_projection(before, after, &previous, &current, &mut events);
-        }
+    let snapshot_coverage_lost = coverage_lost(before, after);
+    let duplicated_ids = duplicate_unit_ids(before, after);
+    for (previous, current) in before_graphs.iter().zip(after_graphs) {
+        debug_assert_eq!(previous.granularity, current.granularity);
+        debug_assert_eq!(previous.projection, current.projection);
+        compare_projection(
+            before,
+            after,
+            previous,
+            current,
+            snapshot_coverage_lost,
+            &duplicated_ids,
+            &mut events,
+        );
     }
     events.sort_by(|left, right| {
         (left.granularity, left.projection, &left.kind, &left.units).cmp(&(
@@ -40,6 +64,34 @@ pub fn compare(before: &StructureSnapshot, after: &StructureSnapshot) -> Structu
         ))
     });
     StructuralDelta { events }
+}
+
+fn duplicate_unit_ids(before: &StructureSnapshot, after: &StructureSnapshot) -> BTreeSet<String> {
+    let mut duplicated = BTreeSet::new();
+    for units in [&before.units, &after.units] {
+        let mut seen = BTreeSet::new();
+        for unit in units {
+            if !seen.insert(unit.id.as_str()) {
+                duplicated.insert(unit.id.clone());
+            }
+        }
+    }
+    duplicated
+}
+
+fn format_uncertain_units(units: &[Unit], uncertain: &BTreeSet<String>) -> Vec<String> {
+    units
+        .iter()
+        .filter(|unit| uncertain.contains(&unit.id))
+        .map(|unit| {
+            format!(
+                "{}:hash={}:shape={}",
+                unit.id,
+                unit.source_hash.as_deref().unwrap_or("?"),
+                unit.structural_fingerprint.as_deref().unwrap_or("?")
+            )
+        })
+        .collect()
 }
 
 fn event(
@@ -68,31 +120,17 @@ fn compare_projection(
     after: &StructureSnapshot,
     previous: &GraphAnalysis,
     current: &GraphAnalysis,
+    snapshot_coverage_lost: bool,
+    duplicated_ids: &BTreeSet<String>,
     events: &mut Vec<StructuralEvent>,
 ) {
     let previous_units: BTreeSet<_> = previous.units.iter().cloned().collect();
     let current_units: BTreeSet<_> = current.units.iter().cloned().collect();
-    let mut ambiguous: BTreeSet<_> = before
-        .units
+    let mut ambiguous: BTreeSet<_> = duplicated_ids
         .iter()
-        .chain(&after.units)
-        .filter(|unit| {
-            before
-                .units
-                .iter()
-                .filter(|candidate| candidate.id == unit.id)
-                .count()
-                > 1
-                || after
-                    .units
-                    .iter()
-                    .filter(|candidate| candidate.id == unit.id)
-                    .count()
-                    > 1
-        })
-        .map(|unit| unit.id.clone())
+        .filter(|unit| previous_units.contains(*unit) || current_units.contains(*unit))
+        .cloned()
         .collect();
-    ambiguous.retain(|unit| previous_units.contains(unit) || current_units.contains(unit));
     ambiguous.extend(rename_candidates(
         before,
         after,
@@ -105,7 +143,7 @@ fn compare_projection(
         .filter(|unit| !ambiguous.contains(*unit))
         .cloned()
         .collect();
-    let coverage_lost = coverage_lost(before, after)
+    let coverage_lost = snapshot_coverage_lost
         || before.units.iter().any(|unit| {
             !current_units.contains(&unit.id)
                 && unit.kind == previous.granularity
@@ -164,32 +202,8 @@ fn compare_projection(
             uncertain.iter().cloned().collect(),
             &[],
         );
-        finding.before = before
-            .units
-            .iter()
-            .filter(|unit| uncertain.contains(&unit.id))
-            .map(|unit| {
-                format!(
-                    "{}:hash={}:shape={}",
-                    unit.id,
-                    unit.source_hash.as_deref().unwrap_or("?"),
-                    unit.structural_fingerprint.as_deref().unwrap_or("?")
-                )
-            })
-            .collect();
-        finding.after = after
-            .units
-            .iter()
-            .filter(|unit| uncertain.contains(&unit.id))
-            .map(|unit| {
-                format!(
-                    "{}:hash={}:shape={}",
-                    unit.id,
-                    unit.source_hash.as_deref().unwrap_or("?"),
-                    unit.structural_fingerprint.as_deref().unwrap_or("?")
-                )
-            })
-            .collect();
+        finding.before = format_uncertain_units(&before.units, &uncertain);
+        finding.after = format_uncertain_units(&after.units, &uncertain);
         events.push(finding);
     }
     compare_cycles(

@@ -34,17 +34,7 @@ pub(super) fn semantic_signature(declaration: &EffectiveDeclaration) -> Vec<Stri
                 )
             )
         }))
-        .chain(declaration.satisfies.iter().map(|proof| {
-            format!(
-                "satisfies:{}:{}:{:?}:{}",
-                proof.receiver,
-                proof.contract,
-                proof.status,
-                proof.members.join(",")
-            )
-        }))
-        .chain(declaration.obligations.iter().cloned())
-        .chain(declaration.conflicts.iter().cloned())
+        .chain(shared_tail(declaration))
         .collect()
 }
 
@@ -79,7 +69,15 @@ pub(super) fn effective_values(declaration: &EffectiveDeclaration) -> Vec<String
                     .map_or("?", |expanded| expanded.text.as_str())
             )
         }))
-        .chain(declaration.satisfies.iter().map(|proof| {
+        .chain(shared_tail(declaration))
+        .collect()
+}
+
+fn shared_tail(declaration: &EffectiveDeclaration) -> impl Iterator<Item = String> + '_ {
+    declaration
+        .satisfies
+        .iter()
+        .map(|proof| {
             format!(
                 "satisfies:{}:{}:{:?}:{}",
                 proof.receiver,
@@ -87,8 +85,7 @@ pub(super) fn effective_values(declaration: &EffectiveDeclaration) -> Vec<String
                 proof.status,
                 proof.members.join(",")
             )
-        }))
+        })
         .chain(declaration.obligations.iter().cloned())
         .chain(declaration.conflicts.iter().cloned())
-        .collect()
 }
