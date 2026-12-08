@@ -65,21 +65,22 @@ pub(super) fn prepare(
             .ok_or("Missing C# grammar")?;
         let mut merged = SemanticStore::default();
         let mut physical = physical::Physical::default();
-        let original = worker.registry.capture(
-            &choice.id,
-            &file.tree,
-            &file.facts.source,
-            selection.needs_halstead(),
-        )?;
+        let options = crate::languages::CaptureOptions {
+            tokens: selection.needs_halstead(),
+            structure: selection.includes(crate::metrics::selection::Metric::Structure),
+        };
+        let original =
+            worker
+                .registry
+                .capture(&choice.id, &file.tree, &file.facts.source, options)?;
         for mask in conditional::coverage(&lines, file.facts.source.len(), &masks) {
             let bytes = mask.bytes(&file.facts.source);
             let tree = worker.parse_tree(&choice, &bytes, &[], None)?;
-            let mut captured =
-                worker
-                    .registry
-                    .capture(&choice.id, &tree, &bytes, selection.needs_halstead())?;
+            let mut captured = worker
+                .registry
+                .capture(&choice.id, &tree, &bytes, options)?;
             if detached || masks.contains(&mask) {
-                if selection.includes(crate::metrics::selection::Metric::Structure) {
+                if options.structure {
                     crate::structure::extract::capture(
                         &tree,
                         &bytes,

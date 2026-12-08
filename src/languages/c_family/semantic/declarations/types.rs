@@ -29,8 +29,8 @@ impl Records<'_> {
     pub(super) fn aggregate(&mut self, node: Node<'_>) {
         let source = self.source;
         let kind = node.kind();
-        let body = node.child_by_field_name("body").is_some();
-        if !body
+        let body = node.child_by_field_name("body");
+        if body.is_none()
             && node.parent().is_some_and(|parent| {
                 !matches!(
                     parent.kind(),
@@ -49,14 +49,28 @@ impl Records<'_> {
                 .and_then(|parent| parent.child_by_field_name("declarator"))
         });
         if let Some(name) = name {
-            if body && matches!(kind, "struct_specifier" | "class_specifier") {
-                let mut class = declarator::owners(node, source);
-                class.push(text(name, source));
-                let bases = named_children(node)
-                    .filter(|child| child.kind() == "base_class_clause")
-                    .flat_map(|clause| bases(clause, source))
-                    .collect();
-                self.data.classes.insert(class, bases);
+            let mut base_clauses = Vec::new();
+            if let Some(body) = body {
+                if matches!(kind, "struct_specifier" | "class_specifier") {
+                    let mut class = declarator::owners(node, source);
+                    class.push(text(name, source));
+                    let mut class_bases = Vec::new();
+                    for clause in
+                        named_children(node).filter(|child| child.kind() == "base_class_clause")
+                    {
+                        collect_bases(
+                            clause,
+                            kind != "class_specifier",
+                            source,
+                            &mut class_bases,
+                            &mut base_clauses,
+                        );
+                    }
+                    self.data.classes.insert(class, class_bases);
+                }
+                if self.include_structure && !name.has_error() {
+                    self.structure_aggregate(node, name, body, &base_clauses);
+                }
             }
             let kind = match kind {
                 "enum_specifier" => DefinitionKind::Enum,
@@ -69,7 +83,7 @@ impl Records<'_> {
                 declarator::owners(node, source),
                 kind,
                 Symbol {
-                    body,
+                    body: body.is_some(),
                     ..Default::default()
                 },
             );
@@ -89,13 +103,23 @@ impl Records<'_> {
     }
 }
 
-fn bases(clause: Node<'_>, source: &[u8]) -> Vec<Base> {
-    let mut bases = Vec::new();
+fn collect_bases<'tree>(
+    clause: Node<'tree>,
+    default_public: bool,
+    source: &[u8],
+    bases: &mut Vec<Base>,
+    clauses: &mut Vec<(Node<'tree>, bool, bool)>,
+) {
+    let mut public = default_public;
     let mut virtual_base = false;
     for child in clause.children(&mut clause.walk()) {
         match child.kind() {
             "virtual" => virtual_base = true,
-            "," => virtual_base = false,
+            "," => {
+                public = default_public;
+                virtual_base = false;
+            }
+            "access_specifier" => public = text(child, source) != "private",
             "qualified_identifier" | "type_identifier" | "template_type" => {
                 let spelling = text(child, source);
                 bases.push(Base {
@@ -103,9 +127,9 @@ fn bases(clause: Node<'_>, source: &[u8]) -> Vec<Base> {
                     global: spelling.starts_with("::"),
                     virtual_base,
                 });
+                clauses.push((child, public, virtual_base));
             }
             _ => {}
         }
     }
-    bases
 }

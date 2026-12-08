@@ -58,10 +58,7 @@ pub(super) fn collect(
                     .select_injection(if cpp { "cpp" } else { "c" })?
                     .ok_or("Missing C-family grammar")?;
                 let tree = worker.parse_tree(&choice, bytes, &[], None)?;
-                let mut captured = semantic::capture(&tree, bytes, cpp);
-                if structure {
-                    crate::structure::extract::capture(&tree, bytes, &choice.id, &mut captured);
-                }
+                let mut captured = semantic::capture(&tree, bytes, cpp, structure);
                 projection.semantic(&mut captured);
                 capture_macros(view, source, &mut captured);
                 if let Some(data) = captured.semantic.c_family.as_ref() {

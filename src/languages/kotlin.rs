@@ -9,7 +9,7 @@ mod tokens;
 use tree_sitter::{Language, Node, Tree};
 
 use super::query::QueryAnalyzer;
-use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
+use super::{CaptureOptions, CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 use crate::metrics::{SyntaxEvent, SyntaxRole};
 
@@ -39,7 +39,7 @@ struct Analyzer {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let root = tree.root_node();
         let scope_index = scopes::ScopeIndex::new(root, source);
         let mut shared = self.query.capture(tree, source, false);
@@ -87,7 +87,7 @@ impl LanguageHandler for Analyzer {
             });
             shared.parents.entry(root.id()).or_insert(None);
         }
-        if include_tokens {
+        if options.tokens {
             shared.tokens = tokens::capture(root, source, scope_index.contexts());
         }
 

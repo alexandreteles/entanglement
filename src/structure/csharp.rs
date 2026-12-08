@@ -1,6 +1,6 @@
 mod relationships;
 mod surfaces;
-use super::{effective::EffectiveDeclaration, model::*};
+use super::{effective::EffectiveDeclaration, model::*, syntax::fingerprint};
 use crate::languages::csharp::{facts::Decl, project::Project};
 use crate::model::FileFacts;
 use std::collections::{BTreeMap, BTreeSet};
@@ -148,4 +148,26 @@ pub(super) fn collect(
     snapshot.relationships =
         super::extract::deduplicate(std::mem::take(&mut snapshot.relationships));
     surfaces::build(types, snapshot, project)
+}
+
+pub(crate) fn fingerprints(
+    root: tree_sitter::Node<'_>,
+    source: &[u8],
+    facts: &mut crate::model::SemanticStore,
+) {
+    let Some(data) = facts.semantic.csharp.as_deref_mut() else {
+        return;
+    };
+    for declaration in data.declarations.values_mut().filter(|decl| decl.is_type) {
+        if let Some(node) =
+            root.named_descendant_for_byte_range(declaration.range.start, declaration.range.end)
+        {
+            declaration.fingerprint = Some(fingerprint(
+                node,
+                node.child_by_field_name("name"),
+                source,
+                std::slice::from_ref(&declaration.owner),
+            ));
+        }
+    }
 }

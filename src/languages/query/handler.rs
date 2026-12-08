@@ -18,8 +18,13 @@ pub(crate) fn syntax_only(
 struct SyntaxOnly(QueryAnalyzer);
 
 impl LanguageHandler for SyntaxOnly {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
-        Ok(self.0.capture(tree, source, include_tokens).into())
+    fn capture(
+        &self,
+        tree: &Tree,
+        source: &[u8],
+        options: crate::languages::CaptureOptions,
+    ) -> Result<CapturedTree> {
+        Ok(self.0.capture(tree, source, options.tokens).into())
     }
 }
 

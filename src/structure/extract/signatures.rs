@@ -1,14 +1,6 @@
+pub(crate) use crate::structure::syntax::MethodSignature;
 use crate::structure::types::TypeExpression;
 use tree_sitter::Node;
-
-/// A Go method signature without parameter names or its receiver.
-#[derive(Clone, Debug)]
-pub(crate) struct MethodSignature {
-    pub parameters: Vec<TypeExpression>,
-    pub results: Vec<TypeExpression>,
-    pub variadic: bool,
-    pub generic: bool,
-}
 
 pub(super) fn capture(node: Node<'_>, source: &[u8]) -> Option<MethodSignature> {
     if !matches!(node.kind(), "method_declaration" | "method_elem") {

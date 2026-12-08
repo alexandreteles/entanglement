@@ -59,17 +59,15 @@ pub(super) fn recover(
     } else {
         file.tree.clone()
     };
-    let mut captured = worker
-        .registry
-        .capture(&choice.id, &tree, &projection.bytes, false)?;
-    if worker.selection.includes(Metric::Structure) {
-        crate::structure::extract::capture(
-            &tree,
-            &projection.bytes,
-            &choice.id,
-            &mut captured.facts,
-        );
-    }
+    let mut captured = worker.registry.capture(
+        &choice.id,
+        &tree,
+        &projection.bytes,
+        crate::languages::CaptureOptions {
+            tokens: false,
+            structure: worker.selection.includes(Metric::Structure),
+        },
+    )?;
     projection.semantic(&mut captured.facts);
     for function in &mut captured.functions {
         projection.range(&mut function.range.start, &mut function.range.end);

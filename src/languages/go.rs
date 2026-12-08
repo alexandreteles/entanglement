@@ -7,7 +7,7 @@ mod syntax;
 use tree_sitter::{Language, Tree};
 
 use super::query::QueryAnalyzer;
-use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
+use super::{CaptureOptions, CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 
 pub(super) const LANGUAGE_SPEC: LanguageSpec = LanguageSpec {
@@ -30,11 +30,11 @@ struct Analyzer {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let mut semantic = facts::CaptureFacts::new(tree.root_node().byte_range());
         let shared =
             self.query
-                .capture_with(tree, source, include_tokens, |_, captures, source| {
+                .capture_with(tree, source, options.tokens, |_, captures, source| {
                     semantic.record(&self.captures, captures, source);
                 });
         Ok(CapturedTree::from(shared).with_semantics(semantic.finish()))

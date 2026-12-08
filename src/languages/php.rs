@@ -9,7 +9,7 @@ mod syntax;
 use tree_sitter::{Language, Tree};
 
 use super::query::QueryAnalyzer;
-use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
+use super::{CaptureOptions, CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 
 pub(super) const LANGUAGE_SPEC: LanguageSpec = LanguageSpec {
@@ -30,8 +30,8 @@ fn build(_: &str, language: &Language) -> Result<Box<dyn LanguageHandler>> {
 struct Analyzer(QueryAnalyzer);
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
-        let mut captured: CapturedTree = self.0.capture(tree, source, include_tokens).into();
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
+        let mut captured: CapturedTree = self.0.capture(tree, source, options.tokens).into();
         facts::capture(tree.root_node(), source, &mut captured);
         Ok(captured)
     }

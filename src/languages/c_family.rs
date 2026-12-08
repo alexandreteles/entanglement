@@ -10,7 +10,7 @@ pub(crate) mod semantic;
 
 use super::query::QueryAnalyzer;
 use super::syntax::{named_children, text};
-use super::{CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
+use super::{CaptureOptions, CapturedTree, LanguageHandler, LanguageSpec, ResolutionFamily};
 use crate::Result;
 use crate::metrics::SyntaxRole;
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ fn build(scope: &str, language: &Language) -> Result<Box<dyn LanguageHandler>> {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let function = self.query.capture_id("metric.function");
         let excluded = self.query.capture_id("c.unevaluated");
         let mut names = HashMap::new();
@@ -89,13 +89,17 @@ impl LanguageHandler for Analyzer {
                     .iter()
                     .any(|range| range.start <= event.start_byte && event.end_byte <= range.end)
         });
-        let mut captured =
-            CapturedTree::from(captured).with_semantics(semantic::capture(tree, source, self.cpp));
+        let mut captured = CapturedTree::from(captured).with_semantics(semantic::capture(
+            tree,
+            source,
+            self.cpp,
+            options.structure,
+        ));
         let ranges = tree
             .included_ranges()
             .into_iter()
             .map(|r| r.start_byte.min(source.len())..r.end_byte.min(source.len()));
-        physical::capture(source, ranges, self.cpp, include_tokens, &mut captured);
+        physical::capture(source, ranges, self.cpp, options.tokens, &mut captured);
         Ok(captured)
     }
 }

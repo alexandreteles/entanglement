@@ -7,6 +7,7 @@ pub(crate) mod extract;
 pub(crate) mod graph;
 pub(crate) mod model;
 pub(crate) mod resources;
+pub(crate) mod syntax;
 pub(crate) mod types;
 
 use serde::Serialize;

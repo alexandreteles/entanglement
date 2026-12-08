@@ -1,7 +1,7 @@
 use tree_sitter::{Language, Tree};
 
 use crate::Result;
-use crate::languages::{CapturedTree, LanguageHandler};
+use crate::languages::{CaptureOptions, CapturedTree, LanguageHandler};
 
 use super::super::query::{QueryAnalyzer, TokenRules};
 use super::facts::{CaptureFacts, Captures};
@@ -40,14 +40,14 @@ struct Analyzer {
 }
 
 impl LanguageHandler for Analyzer {
-    fn capture(&self, tree: &Tree, source: &[u8], include_tokens: bool) -> Result<CapturedTree> {
+    fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let root = tree.root_node();
         let root_range = root.byte_range();
         let mut facts = CaptureFacts::new(root_range.clone());
         let mut extras = semantics::Extras::default();
         let query = self
             .query
-            .capture_with(tree, source, include_tokens, |_, captures, bytes| {
+            .capture_with(tree, source, options.tokens, |_, captures, bytes| {
                 facts.record(&self.captures, captures, bytes);
                 extras.record(self, captures, bytes, &root_range);
             });
