@@ -1,25 +1,13 @@
 //! Small PHP syntax operations used by fact capture.
 
-pub(super) use crate::languages::syntax::named_children as children;
+pub(super) use crate::languages::syntax::{
+    collect_named_nodes as nodes, named_children as children, str_text as text,
+};
 
 use tree_sitter::Node;
 
 use crate::graph::{PhpNamespace, SemanticVisibility};
 use crate::model::SourceRange;
-
-pub(super) fn nodes(root: Node<'_>) -> Vec<Node<'_>> {
-    let mut nodes = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        nodes.push(node);
-        pending.extend(children(node).rev());
-    }
-    nodes
-}
-
-pub(super) fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
-    std::str::from_utf8(source.get(node.byte_range()).unwrap_or_default()).unwrap_or_default()
-}
 
 pub(super) fn range(node: Node<'_>) -> SourceRange {
     SourceRange {
@@ -29,7 +17,7 @@ pub(super) fn range(node: Node<'_>) -> SourceRange {
 }
 
 pub(super) fn ancestors(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    std::iter::successors(node.parent(), |node| node.parent())
+    crate::languages::syntax::ancestors(node).skip(1)
 }
 
 pub(super) fn is_class(node: Node<'_>) -> bool {

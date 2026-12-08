@@ -17,10 +17,7 @@ pub(super) fn parse_import(node: Node<'_>, source: &[u8]) -> Vec<Import> {
     };
 
     let mut imports = Vec::new();
-    for index in 0..clause.named_child_count() {
-        let Some(child) = syntax::named_child_at(clause, index) else {
-            continue;
-        };
+    for child in crate::languages::syntax::named_children(clause) {
         match child.kind() {
             "identifier" => imports.push(import_fact(
                 node,
@@ -53,10 +50,7 @@ fn collect_named_imports(
     source: &[u8],
     imports: &mut Vec<Import>,
 ) {
-    for index in 0..named.named_child_count() {
-        let Some(specifier) = syntax::named_child_at(named, index) else {
-            continue;
-        };
+    for specifier in crate::languages::syntax::named_children(named) {
         if specifier.kind() != "import_specifier" {
             continue;
         }

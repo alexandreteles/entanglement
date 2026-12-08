@@ -10,6 +10,7 @@ use std::ops::Range;
 
 use tree_sitter::{Node, QueryCapture};
 
+use crate::languages::syntax::deduplicate;
 use crate::model::{DefinitionKind, ModulePath, Reference};
 
 use super::{exports::parse_export, imports::parse_import, syntax::named_child};
@@ -163,9 +164,4 @@ fn discard_value_duplicates(references: &mut Vec<Reference>) {
         item.kind != crate::model::ReferenceKind::Value
             || !specific_ranges.contains(&(item.start_byte, item.end_byte))
     });
-}
-
-fn deduplicate<T, K: Eq + std::hash::Hash>(values: &mut Vec<T>, key: impl Fn(&T) -> K) {
-    let mut seen = HashSet::new();
-    values.retain(|item| seen.insert(key(item)));
 }

@@ -1,7 +1,7 @@
 use super::{
     Binding, Data, Decl, Expression, Using, declarations, expressions, qualify, references,
 };
-use crate::languages::syntax::{named_children, text};
+use crate::languages::syntax::{collect_parse_errors, named_children, text};
 use crate::metrics::cyclomatic::FunctionScope;
 use crate::model::{Definition, ModulePath, SemanticStore};
 use std::collections::{BTreeSet, HashMap};
@@ -24,17 +24,10 @@ pub(super) struct Context {
 
 pub(crate) fn capture(root: Node<'_>, source: &[u8], scopes: &[FunctionScope]) -> SemanticStore {
     let mut store = SemanticStore::default();
-    let mut data = Data::default();
-    if root.has_error() {
-        let mut pending = vec![root];
-        while let Some(node) = pending.pop() {
-            if node.is_error() || node.is_missing() {
-                data.errors.push(node.byte_range());
-            } else if node.has_error() {
-                pending.extend(node.children(&mut node.walk()));
-            }
-        }
-    }
+    let mut data = Data {
+        errors: collect_parse_errors(root),
+        ..Default::default()
+    };
     let functions = scopes
         .iter()
         .map(|f| (f.range.start, f.range.end))

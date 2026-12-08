@@ -1,4 +1,5 @@
 use super::*;
+pub(crate) use crate::languages::syntax::{contains, contains_node};
 
 pub(crate) fn reference_access(node: Node<'_>, source: &[u8]) -> Option<ReferenceAccess> {
     let assignment = ancestors(node).find(|ancestor| ancestor.kind() == "assignment");
@@ -57,10 +58,6 @@ pub(crate) fn lvalue_terminal_matches(lvalue: Node<'_>, reference: Node<'_>) -> 
         .filter(|node| node.kind() == "simple_identifier")
         .max_by_key(|node| node.start_byte())
         .is_some_and(|node| node.byte_range() == reference.byte_range())
-}
-
-pub(crate) fn contains_node(outer: Node<'_>, inner: Node<'_>) -> bool {
-    outer.start_byte() <= inner.start_byte() && inner.end_byte() <= outer.end_byte()
 }
 
 pub(crate) fn reference_target(
@@ -200,8 +197,4 @@ pub(crate) fn is_label(node: Node<'_>) -> bool {
 
 pub(crate) fn is_excluded(range: &Range<usize>, excluded: &[Range<usize>]) -> bool {
     excluded.iter().any(|item| contains(item, range))
-}
-
-pub(crate) fn contains(outer: &Range<usize>, inner: &Range<usize>) -> bool {
-    outer.start <= inner.start && inner.end <= outer.end
 }

@@ -80,9 +80,7 @@ fn resource_value<'a>(node: Node<'a>, source: &[u8], css: bool) -> Option<Node<'
     resource.then(|| children.get(1).copied()).flatten()
 }
 
-fn text<'a>(node: Node<'_>, source: &'a [u8]) -> &'a str {
-    std::str::from_utf8(&source[node.start_byte()..node.end_byte()]).unwrap_or("")
-}
+use crate::languages::syntax::str_text as text;
 
 /// Resolve resources through the existing file index and retain boundary evidence.
 pub(crate) fn relationships(

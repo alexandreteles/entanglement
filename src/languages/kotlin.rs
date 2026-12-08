@@ -99,6 +99,10 @@ impl LanguageHandler for Analyzer {
     }
 }
 
+fn is_comment(kind: &str) -> bool {
+    matches!(kind, "line_comment" | "multiline_comment")
+}
+
 fn all_nodes(root: Node<'_>) -> Vec<Node<'_>> {
     let mut nodes = Vec::new();
     let mut pending = vec![root];

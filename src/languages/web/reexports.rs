@@ -35,10 +35,7 @@ pub(super) fn parse_export_clause(
     source: &[u8],
 ) -> Vec<Export> {
     let mut exports = Vec::new();
-    for index in 0..clause.named_child_count() {
-        let Some(specifier) = syntax::named_child_at(clause, index) else {
-            continue;
-        };
+    for specifier in crate::languages::syntax::named_children(clause) {
         if specifier.kind() != "export_specifier" {
             continue;
         }

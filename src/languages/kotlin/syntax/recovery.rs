@@ -1,5 +1,8 @@
 use tree_sitter::Node;
 
+pub(super) use super::super::is_comment;
+pub(super) use crate::languages::syntax::contains_node;
+
 use super::{RecoveredType, RecoveredTypeKind};
 
 pub(in crate::languages::kotlin) fn recovered_types(
@@ -173,9 +176,6 @@ pub(super) fn is_name_token(node: Node<'_>) -> bool {
         "type_identifier" | "simple_identifier" | "identifier"
     )
 }
-pub(super) fn is_comment(kind: &str) -> bool {
-    matches!(kind, "line_comment" | "multiline_comment")
-}
 
 pub(super) fn push_children<'tree>(node: Node<'tree>, pending: &mut Vec<Node<'tree>>) {
     pending.extend(
@@ -236,7 +236,4 @@ pub(super) fn is_opaque_brace_container(kind: &str) -> bool {
             kind,
             "character_literal" | "line_comment" | "multiline_comment"
         )
-}
-pub(super) fn contains_node(outer: Node<'_>, inner: Node<'_>) -> bool {
-    outer.start_byte() <= inner.start_byte() && inner.end_byte() <= outer.end_byte()
 }

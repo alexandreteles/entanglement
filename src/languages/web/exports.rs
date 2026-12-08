@@ -116,10 +116,7 @@ fn unwrap_callable(mut node: Node<'_>) -> Option<Node<'_>> {
 
 fn variable_names(declaration: Node<'_>, source: &[u8]) -> Vec<String> {
     let mut names = Vec::new();
-    for index in 0..declaration.named_child_count() {
-        let Some(declarator) = syntax::named_child_at(declaration, index) else {
-            continue;
-        };
+    for declarator in crate::languages::syntax::named_children(declaration) {
         if declarator.kind() == "variable_declarator"
             && let Some(pattern) = declarator.child_by_field_name("name")
         {

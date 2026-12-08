@@ -95,6 +95,4 @@ pub(super) fn is_store_target(node: Node<'_>) -> bool {
     })
 }
 
-pub(super) fn contains(outer: &std::ops::Range<usize>, inner: &std::ops::Range<usize>) -> bool {
-    outer.start <= inner.start && inner.end <= outer.end
-}
+pub(super) use crate::languages::syntax::contains;

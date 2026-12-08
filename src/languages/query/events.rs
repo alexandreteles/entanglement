@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use tree_sitter::QueryCapture;
 
+use crate::languages::syntax::deduplicate;
 use crate::metrics::{SyntaxEvent, SyntaxRole, cyclomatic::FunctionScope};
 
 use super::{QueryAnalyzer, QueryFacts, ranges};
@@ -104,11 +105,6 @@ fn event_range(
 
 fn node_text(node: tree_sitter::Node<'_>, source: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(source.get(node.byte_range())?).into_owned())
-}
-
-fn deduplicate<T, K: Eq + std::hash::Hash>(values: &mut Vec<T>, key: impl Fn(&T) -> K) {
-    let mut seen = HashSet::new();
-    values.retain(|item| seen.insert(key(item)));
 }
 
 fn deduplicate_functions(functions: &mut Vec<FunctionScope>) {

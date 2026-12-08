@@ -142,11 +142,9 @@ fn merge_convention_calls(calls: &mut Vec<CallFacts>, conventions: Vec<CallFacts
 }
 
 fn text(node: Node<'_>, source: &[u8]) -> String {
-    source
-        .get(node.byte_range())
-        .map(String::from_utf8_lossy)
-        .map(|value| value.trim().to_owned())
-        .unwrap_or_default()
+    crate::languages::syntax::text(node, source)
+        .trim()
+        .to_owned()
 }
 
 fn ancestors(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {

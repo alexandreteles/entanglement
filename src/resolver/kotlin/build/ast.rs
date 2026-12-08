@@ -1,5 +1,6 @@
 //! Borrowed syntax views for static Gradle calls. Build scripts are never executed.
 
+pub(super) use crate::languages::syntax::named_children as children;
 use tree_sitter::{Node, Parser, Tree};
 
 #[derive(Clone, Copy)]
@@ -25,10 +26,6 @@ impl ScriptKind {
         parser.set_language(&language.into()).ok()?;
         parser.parse(source, None)
     }
-}
-
-pub(super) fn children(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    (0..node.named_child_count()).filter_map(move |index| node.named_child(index as u32))
 }
 
 pub(super) fn text<'a>(node: Node<'_>, source: &'a str) -> &'a str {

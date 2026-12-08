@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use tree_sitter::{Node, QueryCapture};
 
+use crate::languages::syntax::contains;
 use crate::model::{ModulePath, Reference, ReferenceKind};
 
 use super::namespaces::namespace_reference;
@@ -134,8 +135,4 @@ fn jsx_name(mut node: Node<'_>) -> Option<Node<'_>> {
         }
     }
     None
-}
-
-fn contains(outer: &Range<usize>, inner: &Range<usize>) -> bool {
-    outer.start <= inner.start && inner.end <= outer.end
 }
