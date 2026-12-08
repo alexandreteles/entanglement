@@ -34,7 +34,7 @@ pub struct HalsteadToken {
 /// adapter defines which syntax tokens belong to each class. The calculations
 /// themselves only use the four standard counts, so this type can also be
 /// created directly from counts without parsing source.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct HalsteadMetrics {
     /// Number of distinct operators (n1).
     pub distinct_operators: usize,

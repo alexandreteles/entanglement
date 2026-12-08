@@ -1,10 +1,9 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use crate::metrics::selection::{Metric, Selection};
 use crate::metrics::{
     SyntaxEvent, SyntaxRole, cognitive,
     cyclomatic::{self, FunctionScope},
-    cyclomatic_density,
     halstead::{HalsteadMetrics, HalsteadToken},
     maintainability::MaintainabilityIndex,
 };
@@ -14,8 +13,8 @@ use super::facts::TreeSummary;
 
 pub(super) struct LanguageMetrics {
     parents: HashMap<usize, Option<usize>>,
-    assigned_events: BTreeMap<usize, Vec<SyntaxEvent>>,
-    assigned_tokens: BTreeMap<usize, Vec<HalsteadToken>>,
+    assigned_events: Vec<Vec<SyntaxEvent>>,
+    assigned_tokens: Vec<Vec<HalsteadToken>>,
     cognitive: Option<Vec<(usize, Vec<ComplexityContribution>)>>,
     selection: Selection,
 }
@@ -42,14 +41,17 @@ impl LanguageMetrics {
         let assigned_events = if selection.needs_cc() {
             cyclomatic::assign_events(scopes, &inputs.events)
         } else {
-            BTreeMap::new()
+            Vec::new()
         };
         let assigned_tokens = if selection.needs_halstead() {
             crate::metrics::assign_to_functions(scopes, inputs.tokens.iter(), |token| {
                 token.start_byte..token.end_byte
             })
+            .into_iter()
+            .map(|tokens| tokens.into_iter().cloned().collect())
+            .collect()
         } else {
-            BTreeMap::new()
+            Vec::new()
         };
         let cognitive = selection.needs_cognitive().then(|| {
             analyze_cognitive(scopes, &inputs.events, &inputs.parents, summaries, indexes)
@@ -79,7 +81,7 @@ impl LanguageMetrics {
         );
         let (halstead_volume, halstead) = halstead_metrics(
             self.assigned_tokens
-                .get(&index)
+                .get(index)
                 .into_iter()
                 .flatten()
                 .cloned(),
@@ -96,7 +98,7 @@ impl LanguageMetrics {
             cyclomatic_complexity,
             cyclomatic_for_file,
             cyclomatic_density: if self.selection.needs_density() {
-                cyclomatic_density::calculate(cyclomatic_for_file, nloc)
+                cyclomatic::density(cyclomatic_for_file, nloc)
             } else {
                 0.0
             },
@@ -156,7 +158,7 @@ fn is_host_structure(role: SyntaxRole) -> bool {
 }
 
 fn selected_event(event: &SyntaxEvent, selection: Selection) -> bool {
-    selection.needs_cc() && is_complexity_event(event.role)
+    selection.needs_cc() && cyclomatic::is_event(event.role)
         || selection.needs_cognitive() && cognitive::is_event(event.role)
 }
 
@@ -196,7 +198,7 @@ pub(super) fn file_halstead(
 fn cyclomatic_metrics(
     function: &FunctionScope,
     index: usize,
-    assigned_events: &BTreeMap<usize, Vec<SyntaxEvent>>,
+    assigned_events: &[Vec<SyntaxEvent>],
     parents: &HashMap<usize, Option<usize>>,
     selection: Selection,
 ) -> (usize, usize, Vec<ComplexityContribution>) {
@@ -205,7 +207,7 @@ fn cyclomatic_metrics(
     }
     let (value, contributions) = cyclomatic::analyze(
         function,
-        assigned_events.get(&index).map_or(&[], Vec::as_slice),
+        assigned_events.get(index).map_or(&[], Vec::as_slice),
         parents,
     );
     if selection.includes(Metric::Cc) {
@@ -220,34 +222,20 @@ fn halstead_metrics(
     selection: Selection,
 ) -> (f64, HalsteadMetrics) {
     if !selection.needs_halstead() {
-        return (0.0, empty_halstead());
+        return (0.0, HalsteadMetrics::default());
     }
     let metrics = HalsteadMetrics::from_tokens(tokens);
     let volume = metrics.volume;
     let metrics = if selection.includes(Metric::Halstead) {
         metrics
     } else {
-        empty_halstead()
+        HalsteadMetrics::default()
     };
     (volume, metrics)
-}
-
-fn is_complexity_event(role: SyntaxRole) -> bool {
-    matches!(
-        role,
-        SyntaxRole::Condition
-            | SyntaxRole::LogicalCondition
-            | SyntaxRole::Multiway
-            | SyntaxRole::Case
-    )
 }
 
 fn inside_any(range: std::ops::Range<usize>, excluded: &[std::ops::Range<usize>]) -> bool {
     excluded
         .iter()
         .any(|item| item.start <= range.start && range.end <= item.end)
-}
-
-fn empty_halstead() -> HalsteadMetrics {
-    HalsteadMetrics::calculate(0, 0, 0, 0)
 }

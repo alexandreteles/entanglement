@@ -1,6 +1,5 @@
 pub mod cognitive;
 pub mod cyclomatic;
-pub mod cyclomatic_density;
 pub mod halstead;
 pub mod maintainability;
 pub mod nloc;
@@ -97,24 +96,59 @@ impl SyntaxEvent {
 
 /// Assign each item to its smallest containing function; first wins equal ranges.
 /// Items outside every function are omitted. Input order is retained per function.
-pub(crate) fn assign_to_functions<'a, T: Clone + 'a>(
+pub(crate) fn assign_to_functions<'a, T: 'a>(
     functions: &[cyclomatic::FunctionScope],
     items: impl Iterator<Item = &'a T>,
     range: impl Fn(&T) -> Range<usize>,
-) -> std::collections::BTreeMap<usize, Vec<T>> {
-    let mut assigned = std::collections::BTreeMap::<usize, Vec<T>>::new();
-    for item in items {
-        let range = range(item);
-        if let Some((index, _)) = functions
-            .iter()
-            .enumerate()
-            .filter(|(_, function)| {
-                function.range.start <= range.start && range.end <= function.range.end
-            })
-            .min_by_key(|(_, function)| function.range.len())
+) -> Vec<Vec<&'a T>> {
+    let mut assigned = vec![Vec::new(); functions.len()];
+    if functions.is_empty() {
+        return assigned;
+    }
+    let mut function_order = (0..functions.len()).collect::<Vec<_>>();
+    function_order.sort_by_key(|&index| {
+        (
+            functions[index].range.start,
+            std::cmp::Reverse(functions[index].range.end),
+            std::cmp::Reverse(index),
+        )
+    });
+    let mut ordered_items = items
+        .enumerate()
+        .map(|(order, item)| (range(item), order, item))
+        .collect::<Vec<_>>();
+    ordered_items.sort_by_key(|(item_range, order, _)| (item_range.start, item_range.end, *order));
+
+    let mut active = Vec::<usize>::new();
+    let mut next_function = 0;
+    let mut bucketed = vec![Vec::<(usize, &'a T)>::new(); functions.len()];
+    for (item_range, order, item) in ordered_items {
+        while next_function < function_order.len()
+            && functions[function_order[next_function]].range.start <= item_range.start
         {
-            assigned.entry(index).or_default().push(item.clone());
+            let index = function_order[next_function];
+            while active.last().is_some_and(|active_index| {
+                functions[*active_index].range.end <= functions[index].range.start
+            }) {
+                active.pop();
+            }
+            active.push(index);
+            next_function += 1;
         }
+        active.retain(|index| functions[*index].range.end > item_range.start);
+        if let Some(index) = active
+            .iter()
+            .rev()
+            .copied()
+            .filter(|&index| nloc::contains(&functions[index].range, &item_range))
+            .min_by_key(|&index| (functions[index].range.len(), index))
+        {
+            bucketed[index].push((order, item));
+        }
+    }
+    for (slot, mut entries) in assigned.iter_mut().zip(bucketed) {
+        entries.sort_by_key(|(order, _)| *order);
+        slot.extend(entries.into_iter().map(|(_, item)| item));
     }
     assigned
 }

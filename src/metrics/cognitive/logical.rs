@@ -19,18 +19,12 @@ impl Context<'_> {
             })
             .filter_map(|event| {
                 let expression = event.parent_id?;
-                self.logical_expressions
-                    .contains(&expression)
+                (self.roles.get(&expression) == Some(&SyntaxRole::CognitiveLogicalExpression))
                     .then_some((event, expression))
             });
         let mut groups = HashMap::<usize, Vec<&SyntaxEvent>>::new();
         for (operator, expression) in operators {
-            let root = logical_root(
-                expression,
-                &self.logical_expressions,
-                &self.parentheses,
-                self.parents,
-            );
+            let root = logical_root(expression, &self.roles, self.parents);
             groups.entry(root).or_default().push(operator);
         }
         let mut result = Vec::new();
@@ -57,12 +51,16 @@ fn append_operator_changes(
 
 fn logical_root(
     expression: usize,
-    logical_expressions: &std::collections::HashSet<usize>,
-    parentheses: &std::collections::HashSet<usize>,
+    roles: &HashMap<usize, SyntaxRole>,
     parents: &HashMap<usize, Option<usize>>,
 ) -> usize {
     ancestors(expression, parents)
-        .take_while(|parent| logical_expressions.contains(parent) || parentheses.contains(parent))
+        .take_while(|parent| {
+            matches!(
+                roles.get(parent),
+                Some(SyntaxRole::CognitiveLogicalExpression | SyntaxRole::CognitiveParentheses)
+            )
+        })
         .last()
         .unwrap_or(expression)
 }
