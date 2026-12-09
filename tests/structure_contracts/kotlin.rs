@@ -46,3 +46,44 @@ fn kotlin_conflicting_defaults_have_no_selected_body() {
             .all(|member| member["body"].is_null())
     );
 }
+
+#[test]
+fn kotlin_aliased_supertype_keeps_inherited_overloads_in_structural_selection() {
+    let root = tempfile::tempdir().unwrap();
+    write(
+        &root.path().join("base.kt"),
+        "package lib\nopen class Base {\n open fun work(value: Int): Int = value\n}\nopen class Middle : Base() {\n open fun work(value: String): String = value\n}\n",
+    );
+    write(
+        &root.path().join("child.kt"),
+        "package app\nimport lib.Middle as AliasedMiddle\nclass Child : AliasedMiddle()\n",
+    );
+    let result = report(&run("repo", root.path(), None, Some("structure")));
+    let child = declaration(&result, "Child");
+    let work_members: Vec<_> = child["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|member| member["name"] == "work")
+        .collect();
+    let has_middle = work_members.iter().any(|member| {
+        member["body"]
+            .as_str()
+            .is_some_and(|body| body.contains("Middle::work"))
+            || member["origin"]
+                .as_str()
+                .is_some_and(|origin| origin.contains("Middle::work"))
+    });
+    let has_base = work_members.iter().any(|member| {
+        member["body"]
+            .as_str()
+            .is_some_and(|body| body.contains("Base::work"))
+            || member["origin"]
+                .as_str()
+                .is_some_and(|origin| origin.contains("Base::work"))
+    });
+    assert!(
+        has_middle && has_base,
+        "Child should inherit both Middle::work and Base::work through aliased supertype: {child:#}"
+    );
+}

@@ -62,18 +62,19 @@ impl Index<'_> {
         names: &mut BTreeSet<&'b str>,
     ) {
         let classes = self.type_candidates(file, reference, type_name);
-        if let [class] = classes.as_slice()
-            && let Some(alias) = class
-                .declaration
-                .and_then(|declaration| declaration.alias_target.as_deref())
-            && alias.rsplit('.').next().unwrap_or(alias)
-                != type_name.rsplit('.').next().unwrap_or(type_name)
-        {
-            self.collect_type_member_names(file, reference, alias, seen, names);
-        }
+        let single_class = classes.len() == 1;
         for class in classes {
             if !seen.insert(class.candidate_index) {
                 continue;
+            }
+            if single_class
+                && let Some(alias) = class
+                    .declaration
+                    .and_then(|declaration| declaration.alias_target.as_deref())
+                && alias.rsplit('.').next().unwrap_or(alias)
+                    != type_name.rsplit('.').next().unwrap_or(type_name)
+            {
+                self.collect_type_member_names(file, reference, alias, seen, names);
             }
             let owner = extended_owner(class.owner, &class.name);
             if let Some(member_names) = self
@@ -82,25 +83,11 @@ impl Index<'_> {
             {
                 names.extend(member_names.iter().copied());
             }
-            let Some(declaration) = class.declaration else {
-                continue;
-            };
-            let class_reference = Reference {
-                path: vec![class.name.clone()],
-                module: class.module.clone(),
-                kind: ReferenceKind::Type,
-                start_byte: class.start_byte,
-                end_byte: class.end_byte,
-                scope_start: class.scope_start,
-                scope_end: class.scope_end,
-                context_id: class.context_id,
-                ..Default::default()
-            };
-            for supertype in &declaration.supertypes {
+            for parent in self.direct_supertypes(class) {
                 self.collect_type_member_names(
-                    class.file,
-                    &class_reference,
-                    supertype,
+                    file,
+                    reference,
+                    &candidate_type_name(parent),
                     seen,
                     names,
                 );
