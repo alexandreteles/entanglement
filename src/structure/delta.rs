@@ -39,22 +39,28 @@ pub fn compare_graphs(
     after: &StructureSnapshot,
     after_graphs: &[GraphAnalysis],
 ) -> StructuralDelta {
-    let mut events = Vec::new();
+    use rayon::prelude::*;
     let snapshot_coverage_lost = coverage_lost(before, after);
     let duplicated_ids = duplicate_unit_ids(before, after);
-    for (previous, current) in before_graphs.iter().zip(after_graphs) {
-        debug_assert_eq!(previous.granularity, current.granularity);
-        debug_assert_eq!(previous.projection, current.projection);
-        compare_projection(
-            before,
-            after,
-            previous,
-            current,
-            snapshot_coverage_lost,
-            &duplicated_ids,
-            &mut events,
-        );
-    }
+    let mut events: Vec<StructuralEvent> = before_graphs
+        .par_iter()
+        .zip(after_graphs.par_iter())
+        .flat_map(|(previous, current)| {
+            debug_assert_eq!(previous.granularity, current.granularity);
+            debug_assert_eq!(previous.projection, current.projection);
+            let mut local = Vec::new();
+            compare_projection(
+                before,
+                after,
+                previous,
+                current,
+                snapshot_coverage_lost,
+                &duplicated_ids,
+                &mut local,
+            );
+            local
+        })
+        .collect();
     events.sort_by(|left, right| {
         (left.granularity, left.projection, &left.kind, &left.units).cmp(&(
             right.granularity,
