@@ -97,3 +97,50 @@ fn repo_follows_file_and_directory_symlinks_without_duplicate_reports() {
         "repository analysis should reject a broken symlink"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn repo_preserves_unsupported_alias_of_supported_symlink_target() {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().expect("create temporary directory");
+    let root = temp.path();
+    std::fs::write(
+        root.join("a_module.txt"),
+        b"export function helper() { return 1; }\n",
+    )
+    .expect("write target file");
+    symlink(root.join("a_module.txt"), root.join("z_module.js")).expect("create js symlink");
+    std::fs::write(
+        root.join("app.js"),
+        b"import { helper } from './a_module.txt';\nexport function run() { return helper(); }\n",
+    )
+    .expect("write importer");
+
+    let repo_report = report(&support::run("repo", root, None, Some("cogc")));
+    let files = repo_report["files"].as_array().expect("repo files");
+    let app = files
+        .iter()
+        .find(|file| {
+            file["path"]
+                .as_str()
+                .is_some_and(|path| path.ends_with("app.js"))
+        })
+        .expect("app.js report");
+    let resolved_helper = app["resolution"]
+        .as_array()
+        .expect("resolution list")
+        .iter()
+        .any(|entry| {
+            entry["path"] == serde_json::json!(["helper"])
+                && entry["resolution"]["status"] == "exact"
+                && entry["resolution"]["symbols"]["name"] == "helper"
+                && entry["resolution"]["symbols"]["file"]
+                    .as_str()
+                    .is_some_and(|file| file.ends_with("z_module.js"))
+        });
+    assert!(
+        resolved_helper,
+        "import via unsupported alias './a_module.txt' should resolve: {app:#}"
+    );
+}
