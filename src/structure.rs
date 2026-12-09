@@ -61,8 +61,9 @@ pub(crate) fn analyze(
     facts: &[FileFacts],
     scope: &str,
     source_snapshot: &crate::snapshot::Snapshot,
+    kotlin_cache: crate::resolver::KotlinProjectCache,
 ) -> StructuralReport {
-    let resolver = crate::resolver::StructuralResolver::new(facts);
+    let resolver = crate::resolver::StructuralResolver::new(facts, kotlin_cache);
     let mut snapshot = extract::snapshot(facts, scope, source_snapshot, &resolver);
     let csharp = csharp::collect(facts, &source_snapshot.csharp, &mut snapshot);
     let graphs = graph::analyze(&snapshot);

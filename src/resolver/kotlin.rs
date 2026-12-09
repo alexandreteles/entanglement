@@ -71,7 +71,6 @@ impl Candidate<'_> {
 
 struct Index<'a> {
     graph: &'a ProgramGraph<'a>,
-    snapshot: &'a Snapshot,
     sources: Vec<SourceContext>,
     candidates: Vec<Candidate<'a>>,
     by_name: HashMap<String, Vec<usize>>,
@@ -153,18 +152,13 @@ pub(super) fn structural_members(
     facts: &[FileFactsView<'_>],
     graph: &ProgramGraph<'_>,
     snapshot: &Snapshot,
+    cache: &mut ProjectCache,
 ) -> Vec<super::StructuralMemberSelection> {
     let contexts = kotlin_contexts(facts);
     if contexts.iter().all(HashSet::is_empty) {
         return Vec::new();
     }
-    let index = Index::new(
-        facts,
-        snapshot,
-        graph,
-        &mut ProjectCache::default(),
-        &contexts,
-    );
+    let index = Index::new(facts, snapshot, graph, cache, &contexts);
     let names = index
         .candidates
         .iter()

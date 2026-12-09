@@ -61,9 +61,13 @@ pub(crate) fn annotate(
         };
         function.cognitive_complexity += 1;
         function.cognitive_contributions.push(contribution);
-        function
-            .cognitive_contributions
-            .sort_by_key(|item| (item.start_byte, item.end_byte, item.kind.clone()));
+        function.cognitive_contributions.sort_by(|left, right| {
+            (left.start_byte, left.end_byte, left.kind.as_str()).cmp(&(
+                right.start_byte,
+                right.end_byte,
+                right.kind.as_str(),
+            ))
+        });
     }
 }
 

@@ -32,7 +32,7 @@ impl PatchPaths {
 
     pub(super) fn ensure_destination_available(
         &self,
-        parsed: &[crate::analysis::ParsedFile],
+        existing_targets: &std::collections::HashSet<PathBuf>,
     ) -> crate::Result<()> {
         let Some(new_path) = &self.new_path else {
             return Ok(());
@@ -46,9 +46,10 @@ impl PatchPaths {
             Err(error) => return Err(error.into()),
         };
         if exists
-            || parsed
-                .iter()
-                .any(|file| Some(&file.facts.target) == self.new_target.as_ref())
+            || self
+                .new_target
+                .as_ref()
+                .is_some_and(|target| existing_targets.contains(target))
         {
             return Err(format!(
                 "The patch would overwrite another file: {}",

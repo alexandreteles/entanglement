@@ -38,14 +38,7 @@ pub(crate) fn run(
                 crate::input::discover(&path)?,
                 selection,
                 |parsed| {
-                    if matches!(
-                        parsed.language.as_str(),
-                        "source.c" | "source.cpp" | "source.razor"
-                    ) || parsed.facts.contexts.iter().any(|s| {
-                        s.semantic.csharp.as_ref().is_some_and(|data| {
-                            data.directives.iter().any(|line| line.command == "if")
-                        })
-                    }) {
+                    if needs_prepare_retention(&parsed) {
                         Either::Left(parsed)
                     } else {
                         Either::Right(parsed.facts)
@@ -64,6 +57,19 @@ pub(crate) fn run(
     }
 }
 
+pub(crate) fn needs_prepare_retention(parsed: &crate::analysis::ParsedFile) -> bool {
+    matches!(
+        parsed.language.as_str(),
+        "source.c" | "source.cpp" | "source.razor"
+    ) || parsed.facts.contexts.iter().any(|store| {
+        store
+            .semantic
+            .csharp
+            .as_ref()
+            .is_some_and(|data| data.directives.iter().any(|line| line.command == "if"))
+    })
+}
+
 fn result(
     mut files: Vec<crate::analysis::ParsedFile>,
     mut facts: Vec<crate::model::FileFacts>,
@@ -74,12 +80,14 @@ fn result(
     crate::analysis::prepare(&mut files, &facts, selection, &mut snapshot)?;
     facts.extend(files.into_iter().map(|file| file.facts));
     facts.sort_by(|left, right| left.path.cmp(&right.path));
-    if selection.needs_resolution() {
-        crate::resolver::resolve_with_snapshot(&mut facts, selection, &snapshot);
-    }
+    let kotlin_cache = if selection.needs_resolution() {
+        crate::resolver::resolve_with_snapshot(&mut facts, selection, &snapshot)
+    } else {
+        crate::resolver::KotlinProjectCache::default()
+    };
     let structure = selection
         .includes(crate::metrics::selection::Metric::Structure)
-        .then(|| crate::structure::analyze(&facts, scope, &snapshot));
+        .then(|| crate::structure::analyze(&facts, scope, &snapshot, kotlin_cache));
     Ok(crate::model::AnalysisResult {
         structure,
         files: facts.into_iter().map(|fact| fact.analysis).collect(),
