@@ -1,5 +1,6 @@
 use super::Replacement;
 use crate::model::SemanticStore;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 #[derive(Default)]
@@ -91,38 +92,16 @@ impl Projection {
             self.range(&mut item.scope_start, &mut item.scope_end);
         }
         if let Some(data) = store.semantic.c_family.as_deref_mut() {
-            data.global_names = std::mem::take(&mut data.global_names)
-                .into_iter()
-                .map(|at| self.offset(at, false))
-                .collect();
+            self.remap_set(&mut data.global_names);
+            self.remap_set(&mut data.virtual_bases);
             data.lambdas = std::mem::take(&mut data.lambdas)
                 .into_iter()
                 .map(|(start, body)| (self.offset(start, false), self.offset(body, false)))
                 .collect();
-            data.receivers = std::mem::take(&mut data.receivers)
-                .into_iter()
-                .map(|(at, name)| (self.offset(at, false), name))
-                .collect();
-            data.virtual_bases = std::mem::take(&mut data.virtual_bases)
-                .into_iter()
-                .map(|at| self.offset(at, false))
-                .collect();
-            data.visibility = std::mem::take(&mut data.visibility)
-                .into_iter()
-                .map(|(at, value)| (self.offset(at, false), value))
-                .collect();
-            data.tags = std::mem::take(&mut data.tags)
-                .into_iter()
-                .map(|(start, tag)| (self.offset(start, false), tag))
-                .collect();
-            data.symbols = std::mem::take(&mut data.symbols)
-                .into_iter()
-                .map(|((at, name), symbol)| ((self.offset(at, false), name), symbol))
-                .collect();
-            data.calls = std::mem::take(&mut data.calls)
-                .into_iter()
-                .map(|(at, call)| (self.offset(at, false), call))
-                .collect();
+            self.remap_keys(&mut data.receivers);
+            self.remap_keys(&mut data.visibility);
+            self.remap_keys(&mut data.tags);
+            self.remap_keys(&mut data.calls);
             for (start, end, _, _) in data.imports.iter_mut() {
                 self.range(start, end);
             }
@@ -146,5 +125,19 @@ impl Projection {
                 self.range(&mut relation.start, &mut relation.end);
             }
         }
+    }
+
+    fn remap_set(&self, set: &mut BTreeSet<usize>) {
+        *set = std::mem::take(set)
+            .into_iter()
+            .map(|at| self.offset(at, false))
+            .collect();
+    }
+
+    fn remap_keys<V>(&self, map: &mut BTreeMap<usize, V>) {
+        *map = std::mem::take(map)
+            .into_iter()
+            .map(|(at, value)| (self.offset(at, false), value))
+            .collect();
     }
 }

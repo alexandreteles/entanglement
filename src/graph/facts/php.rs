@@ -6,7 +6,6 @@ use crate::model::SourceRange;
 pub(crate) struct PhpFacts {
     pub namespaces: Vec<PhpNamespace>,
     pub imports: Vec<PhpImport>,
-    pub references: Vec<PhpReference>,
     pub traits: Vec<PhpTraitUse>,
     pub includes: Vec<PhpInclude>,
 }
@@ -72,7 +71,6 @@ pub(crate) enum PhpReferenceKind {
 
 #[derive(Clone, Debug)]
 pub(crate) struct PhpReference {
-    pub start_byte: usize,
     /// The original name, including namespace separators or a variable prefix.
     pub name: String,
     pub kind: PhpReferenceKind,

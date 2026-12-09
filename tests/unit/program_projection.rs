@@ -22,9 +22,8 @@ fn fixture() -> FileFacts {
         scope_start: 0,
         scope_end: 100,
         is_public: true,
-        inline_module: false,
-        external_module: false,
         context_id,
+        ..Default::default()
     };
     let semantic = |context_id| SemanticFacts {
         context_id,

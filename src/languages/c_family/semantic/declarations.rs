@@ -109,7 +109,7 @@ impl Records<'_> {
         let local = scope(node);
         symbol.exported |= exported(node);
         self.store.definitions.push(Definition {
-            name: name.clone(),
+            name,
             kind,
             module: ModulePath(owners),
             start_byte: node.start_byte(),
@@ -117,11 +117,8 @@ impl Records<'_> {
             scope_start: local.start_byte(),
             scope_end: local.end_byte(),
             is_public: !symbol.internal && visibility(node, self.source) != "private",
-            inline_module: false,
-            external_module: false,
-            context_id: 0,
-            declaration: None,
+            c_family: Some(Box::new(symbol)),
+            ..Default::default()
         });
-        self.data.symbols.insert((node.start_byte(), name), symbol);
     }
 }

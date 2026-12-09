@@ -157,15 +157,13 @@ fn definition(decl: &Decl) -> Definition {
         scope_start: decl.scope.start,
         scope_end: decl.scope.end,
         is_public: decl.public(),
-        inline_module: false,
-        external_module: false,
-        context_id: 0,
         declaration: decl.execution.clone().map(|execution| {
             Box::new(crate::graph::DeclarationFacts {
                 execution: Some(execution),
                 ..Default::default()
             })
         }),
+        ..Default::default()
     }
 }
 

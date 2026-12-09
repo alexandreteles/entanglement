@@ -146,7 +146,7 @@ impl<'a> Index<'a> {
         let selected = overload::select(
             selected,
             call,
-            overload::receiver_const(context.store, reference, call, data),
+            overload::receiver_const(context.store, reference, call),
         );
         if selected.is_empty() {
             return unknown;

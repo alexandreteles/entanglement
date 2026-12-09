@@ -218,8 +218,7 @@ pub(super) fn emit_convention_with_receiver(
         scope_end: lexical_scope.end,
         call_owner: call_owner.as_ref().map(|owner| owner.start),
         execution_owner: call_owner.map(|owner| owner.start),
-        access: None,
-        context_id: 0,
+        ..Default::default()
     });
     facts.calls.push(call_facts);
 }

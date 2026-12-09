@@ -2,12 +2,7 @@ use super::*;
 
 impl Index<'_> {
     pub(super) fn resolve(&self, file: usize, reference: &Reference) -> ReferenceAnalysis {
-        let Some(php) = self.facts(file, reference.context_id).and_then(|facts| {
-            facts
-                .references
-                .iter()
-                .find(|item| item.start_byte == reference.start_byte)
-        }) else {
+        let Some(php) = reference.php.as_deref() else {
             return analysis(reference, Resolution::Unresolved, None);
         };
         let members = match php.kind {

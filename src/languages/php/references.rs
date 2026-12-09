@@ -39,7 +39,8 @@ impl Capture<'_> {
             "name" | "qualified_name" | "relative_name"
                 if constant_name(node)
                     && !self
-                        .php
+                        .captured
+                        .facts
                         .references
                         .iter()
                         .any(|reference| reference.start_byte == node.start_byte()) =>
@@ -227,19 +228,18 @@ impl Capture<'_> {
             execution_owner: owner,
             access: Some(access(node)),
             context_id: 0,
-        });
-        php.references.push(PhpReference {
-            start_byte: node.start_byte(),
-            name: if php_kind == StaticProperty {
-                name.trim_start_matches('$').to_owned()
-            } else {
-                name.to_owned()
-            },
-            kind: php_kind,
-            receiver: receiver_name,
-            receiver_reference: receiver.and_then(receiver_reference),
-            class: class_name(node, source, &php.namespaces),
-            callable,
+            php: Some(Box::new(PhpReference {
+                name: if php_kind == StaticProperty {
+                    name.trim_start_matches('$').to_owned()
+                } else {
+                    name.to_owned()
+                },
+                kind: php_kind,
+                receiver: receiver_name,
+                receiver_reference: receiver.and_then(receiver_reference),
+                class: class_name(node, source, &php.namespaces),
+                callable,
+            })),
         });
     }
 }

@@ -72,10 +72,7 @@ impl CaptureFacts {
             end_byte: range.end,
             scope_start,
             scope_end,
-            is_public: false,
-            inline_module: false,
-            external_module: false,
-            context_id: 0,
+            ..Default::default()
         });
     }
 

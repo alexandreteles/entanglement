@@ -96,9 +96,7 @@ pub(crate) fn emit_constructor_property(
         scope_start: class_scope.start,
         scope_end: class_scope.end,
         is_public: visibility == SemanticVisibility::Public,
-        inline_module: false,
-        external_module: false,
-        context_id: 0,
+        ..Default::default()
     });
     record_declared_name(sinks, name_node);
 }

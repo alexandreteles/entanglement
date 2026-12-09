@@ -192,7 +192,7 @@ impl<'a> CaptureFacts<'a> {
                         && node.child_by_field_name("body").is_some(),
                     external_module: node.kind() == "mod_item"
                         && node.child_by_field_name("body").is_none(),
-                    context_id: 0,
+                    ..Default::default()
                 }
             })
             .collect()

@@ -218,9 +218,7 @@ impl Capture<'_> {
             scope_start: namespace.range.start_byte,
             scope_end: namespace.range.end_byte,
             is_public: visibility(node, source) == SemanticVisibility::Public,
-            inline_module: false,
-            external_module: false,
-            context_id: 0,
+            ..Default::default()
         });
         captured
             .facts

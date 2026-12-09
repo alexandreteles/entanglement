@@ -139,10 +139,7 @@ fn capture_macros(view: &FileView, source: &[u8], store: &mut SemanticStore) {
                 scope_start: 0,
                 scope_end: source.len(),
                 is_public: true,
-                inline_module: false,
-                external_module: false,
-                context_id: 0,
-                declaration: None,
+                ..Default::default()
             }),
     );
     if view.uses.is_empty() {
@@ -165,9 +162,6 @@ fn capture_macros(view: &FileView, source: &[u8], store: &mut SemanticStore) {
             end_byte: usage.range.end,
             scope_start: 0,
             scope_end: source.len(),
-            call_owner: None,
-            execution_owner: None,
-            access: None,
-            context_id: 0,
+            ..Default::default()
         }));
 }

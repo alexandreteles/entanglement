@@ -110,9 +110,7 @@ pub(in crate::languages::kotlin::facts) fn collect_recovered_type_definitions(
             scope_start: scope.start,
             scope_end: scope.end,
             is_public: visibility == SemanticVisibility::Public,
-            inline_module: false,
-            external_module: false,
-            context_id: 0,
+            ..Default::default()
         });
     }
 }

@@ -11,6 +11,8 @@ mod declarations;
 mod expressions;
 mod values;
 
+pub(crate) use crate::graph::CFamilySymbol as Symbol;
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Data {
     pub cpp: bool,
@@ -24,29 +26,11 @@ pub(crate) struct Data {
     pub aliases: BTreeMap<String, (usize, usize, Vec<String>)>,
     pub classes: BTreeMap<Vec<String>, Vec<Base>>,
     pub errors: Vec<(usize, usize)>,
-    pub symbols: BTreeMap<(usize, String), Symbol>,
     pub calls: BTreeMap<usize, Invocation>,
     pub using: Vec<(usize, usize, Vec<String>, bool)>,
     pub module: Option<String>,
     pub module_interface: bool,
     pub imports: Vec<(usize, usize, String, bool)>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Symbol {
-    pub parameters: Option<Vec<String>>,
-    pub qualifiers: String,
-    pub minimum: usize,
-    pub variadic: bool,
-    pub body: bool,
-    pub internal: bool,
-    pub c_linkage: bool,
-    pub dynamic: bool,
-    pub member: bool,
-    pub instance_field: bool,
-    pub enum_qualifier: Option<String>,
-    pub exported: bool,
-    pub result: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
