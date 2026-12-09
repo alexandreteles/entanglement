@@ -1,5 +1,5 @@
 use crate::support;
-use support::{file, function, only_file, report, run, write};
+use support::{file, function, only_file, report, run, run_with_tokens, write};
 
 #[test]
 fn declaration_macros_keep_the_written_metrics_and_source_offsets() {
@@ -11,7 +11,7 @@ fn declaration_macros_keep_the_written_metrics_and_source_offsets() {
     );
     let src = "#include \"config.hpp\"\nBEGIN_API\nint LIB_API twice(int value) { return value + value; }\nEND_API\n";
     write(&root.join("lib.cpp"), src);
-    let result = report(&run("repo", root, None, None));
+    let result = report(&run_with_tokens("repo", root, None, None));
     let source = file(&result, "lib.cpp");
     let scope = function(source, "api::twice(int)");
     assert_eq!(scope["start_byte"], src.find("int LIB_API").unwrap());

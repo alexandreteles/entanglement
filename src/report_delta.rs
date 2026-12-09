@@ -41,11 +41,11 @@ pub(crate) fn maintainability_delta(
     }
 }
 
-type TokenIdentity = (HalsteadTokenKind, String);
-type TokenPosition = (HalsteadTokenKind, String, usize);
-type TokenIndexes = (
-    HashMap<TokenPosition, VecDeque<usize>>,
-    HashMap<TokenIdentity, VecDeque<usize>>,
+type TokenIdentity<'a> = (HalsteadTokenKind, &'a str);
+type TokenPosition<'a> = (HalsteadTokenKind, &'a str, usize);
+type TokenIndexes<'a> = (
+    HashMap<TokenPosition<'a>, VecDeque<usize>>,
+    HashMap<TokenIdentity<'a>, VecDeque<usize>>,
 );
 
 /// Compare the whole-file Halstead indicators and token occurrences.
@@ -105,16 +105,16 @@ fn token_changes(
     (group_tokens(added), group_tokens(removed))
 }
 
-fn token_indexes(tokens: &[&HalsteadToken]) -> TokenIndexes {
+fn token_indexes<'a>(tokens: &[&'a HalsteadToken]) -> TokenIndexes<'a> {
     let mut positions = HashMap::new();
     let mut identities: HashMap<_, VecDeque<_>> = HashMap::new();
     for (index, token) in tokens.iter().enumerate() {
         positions
-            .entry((token.kind, token.token.clone(), token.start_byte))
+            .entry((token.kind, token.token.as_str(), token.start_byte))
             .or_insert_with(VecDeque::new)
             .push_back(index);
         identities
-            .entry((token.kind, token.token.clone()))
+            .entry((token.kind, token.token.as_str()))
             .or_insert_with(VecDeque::new)
             .push_back(index);
     }
@@ -124,14 +124,14 @@ fn token_indexes(tokens: &[&HalsteadToken]) -> TokenIndexes {
 fn match_positions<'a>(
     old: &[&'a HalsteadToken],
     edits: &[InputEdit],
-    by_position: &mut HashMap<TokenPosition, VecDeque<usize>>,
+    by_position: &mut HashMap<TokenPosition<'a>, VecDeque<usize>>,
     matched_new: &mut [bool],
 ) -> Vec<&'a HalsteadToken> {
     let mut unmatched = Vec::new();
     for &token in old {
         let matched = edited_position(token.start_byte, edits).and_then(|position| {
             by_position
-                .get_mut(&(token.kind, token.token.clone(), position))
+                .get_mut(&(token.kind, token.token.as_str(), position))
                 .and_then(VecDeque::pop_front)
         });
         if let Some(index) = matched {
@@ -145,12 +145,12 @@ fn match_positions<'a>(
 
 fn match_identities<'a>(
     unmatched: Vec<&'a HalsteadToken>,
-    by_identity: &mut HashMap<TokenIdentity, VecDeque<usize>>,
+    by_identity: &mut HashMap<TokenIdentity<'a>, VecDeque<usize>>,
     matched_new: &mut [bool],
 ) -> Vec<&'a HalsteadToken> {
     let mut removed = Vec::new();
     for token in unmatched {
-        let key = (token.kind, token.token.clone());
+        let key = (token.kind, token.token.as_str());
         if let Some(index) = pop_unmatched(by_identity.get_mut(&key), matched_new) {
             matched_new[index] = true;
         } else {
@@ -180,9 +180,9 @@ fn unmatched_tokens<'a>(tokens: &[&'a HalsteadToken], matched: &[bool]) -> Vec<&
 
 fn group_tokens(tokens: Vec<&HalsteadToken>) -> Vec<model::HalsteadTokenChange> {
     let mut grouped: Vec<model::HalsteadTokenChange> = Vec::new();
-    let mut positions: BTreeMap<TokenPosition, usize> = BTreeMap::new();
+    let mut positions: BTreeMap<TokenPosition<'_>, usize> = BTreeMap::new();
     for token in tokens {
-        let key = (token.kind, token.token.clone(), token.line);
+        let key = (token.kind, token.token.as_str(), token.line);
         if let Some(index) = positions.get(&key) {
             grouped[*index].count += 1;
         } else {

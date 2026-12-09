@@ -1,8 +1,9 @@
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use tree_sitter::InputEdit;
 
-use crate::metrics::selection::Selection;
+use crate::metrics::selection::{Metric, Selection};
 use crate::{analysis, input, model, resolver, snapshot};
 
 use super::changes::PatchChange;
@@ -37,23 +38,65 @@ pub(super) fn analyze(
             root.clone()
         },
     );
-    let mut parsed = analysis::analyze_paths(source_paths, selection, std::convert::identity)?;
+    let patched_targets: HashSet<PathBuf> = patches
+        .iter()
+        .filter_map(|patch| patch.old_path.as_ref().map(|entry| root.join(entry)))
+        .map(|entry| input::path_identity(&entry))
+        .collect::<crate::Result<_>>()?;
+    let patch_selection = selection.with_halstead_tokens(selection.includes(Metric::Halstead));
+    let mut parsed = analysis::analyze_paths_for(
+        source_paths,
+        |target| {
+            if patched_targets.contains(target) {
+                patch_selection
+            } else {
+                selection
+            }
+        },
+        std::convert::identity,
+    )?;
     if single && parsed.is_empty() {
         return Err("The selected file has no supported language".into());
     }
-    analysis::prepare(&mut parsed, &[], selection, &mut before_snapshot)?;
+    let prepare_selection = if parsed.iter().any(|file| {
+        patched_targets.contains(&file.facts.target)
+            && matches!(
+                file.language.as_str(),
+                "source.c" | "source.cpp" | "source.cs" | "source.razor"
+            )
+    }) {
+        patch_selection
+    } else {
+        selection
+    };
+    analysis::prepare(&mut parsed, &[], prepare_selection, &mut before_snapshot)?;
     let mut before: Vec<_> = parsed.iter().map(|file| file.facts.clone()).collect();
     resolver::resolve_with_snapshot(&mut before, selection, &before_snapshot);
     let before_structure = selection
-        .includes(crate::metrics::selection::Metric::Structure)
+        .includes(Metric::Structure)
         .then(|| crate::structure::analyze(&before, scope, &before_snapshot));
     let mut after_snapshot = before_snapshot.clone();
-    let mut worker = analysis::Worker::new(selection)?;
+    let mut worker = analysis::Worker::new(patch_selection)?;
     let changes: Vec<_> = patches
         .iter()
         .map(|patch| apply_file_patch(&mut worker, &mut parsed, &root, patch, &after_snapshot))
         .collect::<crate::Result<_>>()?;
-    analysis::prepare(&mut parsed, &[], selection, &mut after_snapshot)?;
+    let after_prepare_selection = if changes.iter().any(|change| {
+        change.paths.new_path.as_ref().is_some_and(|entry| {
+            crate::languages::c_family::project::is_source(entry)
+                || crate::languages::csharp::is_source(entry)
+        })
+    }) {
+        patch_selection
+    } else {
+        selection
+    };
+    analysis::prepare(
+        &mut parsed,
+        &[],
+        after_prepare_selection,
+        &mut after_snapshot,
+    )?;
     let mut after: Vec<_> = parsed.into_iter().map(|file| file.facts).collect();
     after.sort_by(|left, right| left.path.cmp(&right.path));
     resolver::resolve_with_snapshot(&mut after, selection, &after_snapshot);

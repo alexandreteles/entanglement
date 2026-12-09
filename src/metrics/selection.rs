@@ -40,6 +40,7 @@ pub struct Selection {
     density: bool,
     cogc: bool,
     halstead: bool,
+    halstead_tokens: bool,
     mi: bool,
     structure: bool,
 }
@@ -55,6 +56,7 @@ impl Selection {
             density: metrics.contains(&Metric::Density),
             cogc: metrics.contains(&Metric::Cogc),
             halstead: metrics.contains(&Metric::Halstead),
+            halstead_tokens: false,
             mi: metrics.contains(&Metric::Mi),
             structure: metrics.contains(&Metric::Structure),
         }
@@ -67,9 +69,21 @@ impl Selection {
             density: true,
             cogc: true,
             halstead: true,
+            halstead_tokens: false,
             mi: true,
             structure: true,
         }
+    }
+
+    /// Control whether per-occurrence Halstead operator and operand lists are retained.
+    pub const fn with_halstead_tokens(mut self, include: bool) -> Self {
+        self.halstead_tokens = include;
+        self
+    }
+
+    /// Return whether per-occurrence Halstead token lists are included in reports.
+    pub const fn includes_halstead_tokens(self) -> bool {
+        self.halstead && self.halstead_tokens
     }
 
     /// Return whether a metric is requested for reporting.

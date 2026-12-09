@@ -21,7 +21,14 @@ function multiline(flag: boolean, ready: boolean) {
     let without_text = source
         .replace("    <b>afterFirst</b>\n", "")
         .replace("    <i>afterSecond</i>\n", "");
-    let report = analyze_source(temp.path(), "rich.ts", source);
+    let rich_path = temp.path().join("rich.ts");
+    write(&rich_path, source);
+    let report = report(&support::run_with_tokens(
+        "file",
+        &rich_path,
+        None,
+        Some("cc,cogc,halstead"),
+    ));
     let sparse = analyze_source(temp.path(), "sparse.ts", &without_text);
     let file = &report["files"][0];
     assert_eq!(

@@ -1,4 +1,55 @@
-use super::HalsteadMetrics;
+use super::{HalsteadMetrics, HalsteadToken, HalsteadTokenKind};
+
+#[test]
+fn summary_and_retained_token_refs_agree_and_merge_in_order() {
+    let tokens = [
+        HalsteadToken {
+            kind: HalsteadTokenKind::Operator,
+            token: "fn".into(),
+            start_byte: 0,
+            end_byte: 2,
+            line: 1,
+        },
+        HalsteadToken {
+            kind: HalsteadTokenKind::Operand,
+            token: "sum".into(),
+            start_byte: 3,
+            end_byte: 6,
+            line: 1,
+        },
+        HalsteadToken {
+            kind: HalsteadTokenKind::Operator,
+            token: "+".into(),
+            start_byte: 10,
+            end_byte: 11,
+            line: 1,
+        },
+        HalsteadToken {
+            kind: HalsteadTokenKind::Operand,
+            token: "sum".into(),
+            start_byte: 12,
+            end_byte: 15,
+            line: 1,
+        },
+    ];
+    let summary = HalsteadMetrics::from_token_refs(tokens.iter(), false);
+    let retained = HalsteadMetrics::from_token_refs(tokens.iter(), true);
+
+    assert!(summary.operators.is_empty());
+    assert!(summary.operands.is_empty());
+    assert_eq!(summary.distinct_operators, retained.distinct_operators);
+    assert_eq!(summary.distinct_operands, retained.distinct_operands);
+    assert_eq!(summary.total_operators, retained.total_operators);
+    assert_eq!(summary.total_operands, retained.total_operands);
+    assert!((summary.volume - retained.volume).abs() < 1e-12);
+
+    let merged: Vec<_> = retained
+        .tokens()
+        .into_iter()
+        .map(|token| token.start_byte)
+        .collect();
+    assert_eq!(merged, vec![0, 3, 10, 12]);
+}
 
 #[test]
 fn calculates_standard_metrics_from_counts() {

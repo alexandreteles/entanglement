@@ -3,7 +3,7 @@ mod assertions;
 use assertions::*;
 
 mod support;
-use support::{function, only_file, report, run, write};
+use support::{function, only_file, report, run, run_with_tokens, write};
 
 use serde_json::{Value, json};
 use std::fmt::Write;
@@ -56,7 +56,20 @@ fn file_repo_and_human_reports_preserve_metric_formulas_and_rating_bands() {
         assert_eq!(metrics[key], expected, "{key}");
     }
     for key in ["operators", "operands"] {
-        assert!(!metrics[key].as_array().unwrap().is_empty());
+        assert!(file["halstead"].get(key).is_none());
+        assert!(metrics.get(key).is_none());
+    }
+    let with_tokens = report(&run_with_tokens("file", &source, None, None));
+    let with_tokens_file = only_file(&with_tokens);
+    let with_tokens_metrics = &function(with_tokens_file, "target")["halstead"];
+    for key in ["operators", "operands"] {
+        assert!(
+            !with_tokens_file["halstead"][key]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!with_tokens_metrics[key].as_array().unwrap().is_empty());
     }
     assert_eq!(
         result["maintainability_index_bands"],

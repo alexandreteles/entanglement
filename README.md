@@ -154,6 +154,8 @@ With all metrics selected, JSON includes file and function Halstead and MI
 values, MI bands, CC and CogC contributions, and embedded-language ranges.
 Structural results also include scope, coverage, cycle evidence, PC, and
 effective declarations. Repository candidate reports include structural events.
+Use `--halstead-tokens` to include per-occurrence Halstead `operators` and
+`operands` lists in JSON reports.
 
 Patch and candidate reports include values before and after the change,
 their differences, and added or removed token and CC contributors. They show

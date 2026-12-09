@@ -5,6 +5,7 @@ use std::io::Write;
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Serialize, Serializer};
 
+use crate::metrics::halstead::HalsteadMetrics;
 use crate::metrics::selection::{Metric, Selection};
 use crate::model::{
     AnalysisResult, FileAnalysis, FilePatchAnalysis, FunctionAnalysis, FunctionDelta, PatchAnalysis,
@@ -91,7 +92,13 @@ impl Serialize for FilteredFile<'_> {
         }
         map.serialize_entry("nloc", &self.file.nloc)?;
         if selection.includes(Metric::Halstead) {
-            map.serialize_entry("halstead", &self.file.halstead)?;
+            map.serialize_entry(
+                "halstead",
+                &FilteredHalstead {
+                    metrics: &self.file.halstead,
+                    include_tokens: selection.includes_halstead_tokens(),
+                },
+            )?;
         }
         if selection.includes(Metric::Mi) {
             map.serialize_entry("maintainability_index", &self.file.maintainability_index)?;
@@ -126,7 +133,13 @@ impl Serialize for FilteredFunction<'_> {
         map.serialize_entry("end_byte", &self.function.end_byte)?;
         map.serialize_entry("nloc", &self.function.nloc)?;
         if selection.includes(Metric::Halstead) {
-            map.serialize_entry("halstead", &self.function.halstead)?;
+            map.serialize_entry(
+                "halstead",
+                &FilteredHalstead {
+                    metrics: &self.function.halstead,
+                    include_tokens: selection.includes_halstead_tokens(),
+                },
+            )?;
         }
         if selection.includes(Metric::Mi) {
             map.serialize_entry(
@@ -273,6 +286,35 @@ impl Serialize for FilteredFunctionDelta<'_> {
                 "removed_cognitive_contributions",
                 &self.function.removed_cognitive_contributions,
             )?;
+        }
+        map.end()
+    }
+}
+
+struct FilteredHalstead<'a> {
+    metrics: &'a HalsteadMetrics,
+    include_tokens: bool,
+}
+
+impl Serialize for FilteredHalstead<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("distinct_operators", &self.metrics.distinct_operators)?;
+        map.serialize_entry("distinct_operands", &self.metrics.distinct_operands)?;
+        map.serialize_entry("total_operators", &self.metrics.total_operators)?;
+        map.serialize_entry("total_operands", &self.metrics.total_operands)?;
+        map.serialize_entry("vocabulary", &self.metrics.vocabulary)?;
+        map.serialize_entry("length", &self.metrics.length)?;
+        map.serialize_entry("estimated_length", &self.metrics.estimated_length)?;
+        map.serialize_entry("volume", &self.metrics.volume)?;
+        map.serialize_entry("difficulty", &self.metrics.difficulty)?;
+        map.serialize_entry("effort", &self.metrics.effort)?;
+        map.serialize_entry("time", &self.metrics.time)?;
+        map.serialize_entry("program_level", &self.metrics.program_level)?;
+        map.serialize_entry("estimated_bugs", &self.metrics.estimated_bugs)?;
+        if self.include_tokens {
+            map.serialize_entry("operators", &self.metrics.operators)?;
+            map.serialize_entry("operands", &self.metrics.operands)?;
         }
         map.end()
     }

@@ -11,18 +11,18 @@ use crate::model::{ComplexityContribution, FunctionAnalysis};
 
 use super::facts::{TreeSummary, inside_any};
 
-pub(super) struct LanguageMetrics {
+pub(super) struct LanguageMetrics<'a> {
     parents: HashMap<usize, Option<usize>>,
     assigned_events: Vec<Vec<SyntaxEvent>>,
-    assigned_tokens: Vec<Vec<HalsteadToken>>,
+    assigned_tokens: Vec<Vec<&'a HalsteadToken>>,
     cognitive: Option<Vec<(usize, Vec<ComplexityContribution>)>>,
     selection: Selection,
 }
 
-impl LanguageMetrics {
+impl<'a> LanguageMetrics<'a> {
     pub(super) fn calculate(
         scopes: &[FunctionScope],
-        summaries: &[TreeSummary],
+        summaries: &'a [TreeSummary],
         indexes: &[usize],
         selection: Selection,
     ) -> Self {
@@ -33,12 +33,9 @@ impl LanguageMetrics {
             Vec::new()
         };
         let assigned_tokens = if selection.needs_halstead() {
-            crate::metrics::assign_to_functions(scopes, inputs.tokens.iter(), |token| {
+            crate::metrics::assign_to_functions(scopes, inputs.tokens.into_iter(), |token| {
                 token.start_byte..token.end_byte
             })
-            .into_iter()
-            .map(|tokens| tokens.into_iter().cloned().collect())
-            .collect()
         } else {
             Vec::new()
         };
@@ -73,7 +70,7 @@ impl LanguageMetrics {
                 .get(index)
                 .into_iter()
                 .flatten()
-                .cloned(),
+                .copied(),
             self.selection,
         );
         let (cognitive_complexity, cognitive_contributions) = self
@@ -106,17 +103,17 @@ impl LanguageMetrics {
     }
 }
 
-struct LanguageInputs {
+struct LanguageInputs<'a> {
     events: Vec<SyntaxEvent>,
     parents: HashMap<usize, Option<usize>>,
-    tokens: Vec<HalsteadToken>,
+    tokens: Vec<&'a HalsteadToken>,
 }
 
-fn collect_language_inputs(
-    summaries: &[TreeSummary],
+fn collect_language_inputs<'a>(
+    summaries: &'a [TreeSummary],
     indexes: &[usize],
     selection: Selection,
-) -> LanguageInputs {
+) -> LanguageInputs<'a> {
     let mut inputs = LanguageInputs {
         events: Vec::new(),
         parents: HashMap::new(),
@@ -137,7 +134,7 @@ fn collect_language_inputs(
                 .extend(summary.parents.iter().map(|(key, value)| (*key, *value)));
         }
         if selection.needs_halstead() {
-            inputs.tokens.extend(summary.tokens.iter().cloned());
+            inputs.tokens.extend(summary.tokens.iter());
         }
     }
     inputs
@@ -181,9 +178,7 @@ pub(super) fn file_halstead(
     selection: Selection,
 ) -> (f64, HalsteadMetrics) {
     halstead_metrics(
-        summaries
-            .iter()
-            .flat_map(|item| item.tokens.iter().cloned()),
+        summaries.iter().flat_map(|item| item.tokens.iter()),
         selection,
     )
 }
@@ -210,14 +205,14 @@ fn cyclomatic_metrics(
     }
 }
 
-fn halstead_metrics(
-    tokens: impl IntoIterator<Item = HalsteadToken>,
+fn halstead_metrics<'a>(
+    tokens: impl IntoIterator<Item = &'a HalsteadToken>,
     selection: Selection,
 ) -> (f64, HalsteadMetrics) {
     if !selection.needs_halstead() {
         return (0.0, HalsteadMetrics::default());
     }
-    let metrics = HalsteadMetrics::from_tokens(tokens);
+    let metrics = HalsteadMetrics::from_token_refs(tokens, selection.includes_halstead_tokens());
     let volume = metrics.volume;
     let metrics = if selection.includes(Metric::Halstead) {
         metrics

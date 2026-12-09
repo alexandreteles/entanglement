@@ -68,8 +68,29 @@ pub fn references_to<'a>(file: &'a Value, name: &str) -> Vec<&'a Value> {
 
 /// Run a JSON command with optional diff and metric selection.
 pub fn run(mode: &str, path: &Path, diff: Option<&Path>, metrics: Option<&str>) -> Output {
+    run_with_extra(mode, path, diff, metrics, &[])
+}
+
+/// Run a JSON command with `--halstead-tokens` enabled.
+pub fn run_with_tokens(
+    mode: &str,
+    path: &Path,
+    diff: Option<&Path>,
+    metrics: Option<&str>,
+) -> Output {
+    run_with_extra(mode, path, diff, metrics, &["--halstead-tokens"])
+}
+
+fn run_with_extra(
+    mode: &str,
+    path: &Path,
+    diff: Option<&Path>,
+    metrics: Option<&str>,
+    extra: &[&str],
+) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_entanglement"));
     command.args(["--format", "json"]);
+    command.args(extra);
     if let Some(metrics) = metrics {
         command.args(["--metrics", metrics]);
     }
@@ -94,6 +115,14 @@ pub fn source_report(source: &str) -> Value {
     let path = directory.path().join("scope.rs");
     write(&path, source);
     report(&run("file", &path, None, None))
+}
+
+/// Analyze Rust source in a temporary file with `--halstead-tokens` enabled.
+pub fn source_report_with_tokens(source: &str) -> Value {
+    let directory = tempfile::tempdir().expect("create temporary directory");
+    let path = directory.path().join("scope.rs");
+    write(&path, source);
+    report(&run_with_tokens("file", &path, None, None))
 }
 
 /// Return true if the function has a recursion contribution.
