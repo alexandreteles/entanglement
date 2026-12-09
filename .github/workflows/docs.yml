@@ -41,8 +41,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
       pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     defaults:
       run:
         shell: bash
@@ -66,7 +70,6 @@ jobs:
       - name: Prepare website
         run: |
           rm -f target/doc/.lock
-          touch target/doc/.nojekyll
           cat > target/doc/index.html <<'HTML'
           <!doctype html>
           <html lang="en">
@@ -81,57 +84,14 @@ jobs:
             </body>
           </html>
           HTML
-      - name: Update pages branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh auth setup-git
-          git fetch origin pages
-          git worktree add --detach "$RUNNER_TEMP/pages" FETCH_HEAD
-          rsync -a --delete --exclude=.git target/doc/ "$RUNNER_TEMP/pages/"
-          git -C "$RUNNER_TEMP/pages" add --all
-          if ! git -C "$RUNNER_TEMP/pages" diff --cached --quiet; then
-            node <<'JS'
-          const fs = require('node:fs');
-          const path = require('node:path');
-          const { execFileSync } = require('node:child_process');
-          const directory = path.join(process.env.RUNNER_TEMP, 'pages');
-          const options = { cwd: directory, encoding: 'utf8' };
-          const changed = execFileSync('git', [
-            'diff', '--cached', '--no-renames', '--name-only', '-z',
-          ], options).split('\0').filter(Boolean);
-          const additions = changed.filter(file => fs.existsSync(path.join(directory, file)));
-          const deletions = changed.filter(file => !fs.existsSync(path.join(directory, file)));
-          const source = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-          const request = {
-            query: `mutation($input: CreateCommitOnBranchInput!) {
-              createCommitOnBranch(input: $input) { commit { oid signature { isValid } } }
-            }`,
-            variables: {
-              input: {
-                branch: { repositoryNameWithOwner: process.env.GITHUB_REPOSITORY, branchName: 'pages' },
-                expectedHeadOid: execFileSync('git', ['rev-parse', 'HEAD'], options).trim(),
-                message: { headline: `docs: publish rustdoc for ${source}` },
-                fileChanges: {
-                  additions: additions.map(file => ({
-                    path: file,
-                    contents: fs.readFileSync(path.join(directory, file)).toString('base64'),
-                  })),
-                  deletions: deletions.map(file => ({ path: file })),
-                },
-              },
-            },
-          };
-          fs.writeFileSync(path.join(process.env.RUNNER_TEMP, 'pages-commit.json'), JSON.stringify(request));
-          JS
-            # GitHub signs API commits without a private key in CI.
-            gh api graphql --input "$RUNNER_TEMP/pages-commit.json" \
-              --jq '.data.createCommitOnBranch.commit' | jq -e 'select(.signature.isValid)'
-          fi
-      - name: Request Pages build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
-          site_url="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)"
-          printf 'Documentation: %s\n' "$site_url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: target/doc
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Summarize deployment
+        run: printf 'Documentation: %s\n' "${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
