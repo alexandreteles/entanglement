@@ -126,7 +126,7 @@ func (t *Tree) Wait(values chan int, done chan bool, value any) {
 }
 "#,
     );
-    let output = report(&support::run("file", &path, None, None));
+    let output = report(&support::run_with_tokens("file", &path, None, None));
     let file = &output["files"][0];
     assert_eq!(file["language"], "go");
 

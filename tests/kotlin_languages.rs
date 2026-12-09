@@ -1,5 +1,7 @@
 mod support;
-use support::{file, function, has_operand_containing as has_operand, report, run, write};
+use support::{
+    file, function, has_operand_containing as has_operand, report, run_with_tokens as run, write,
+};
 
 use serde_json::Value;
 

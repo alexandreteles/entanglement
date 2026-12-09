@@ -1,5 +1,5 @@
 use crate::support;
-use support::source_report as analyze;
+use support::source_report_with_tokens as analyze;
 
 use serde_json::Value;
 

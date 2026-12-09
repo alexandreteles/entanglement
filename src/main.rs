@@ -42,7 +42,9 @@ fn main() -> std::process::ExitCode {
     use clap::Parser;
     use std::io::BufWriter;
     let arguments = cli::Cli::parse();
-    let selection = Selection::new(&arguments.metrics);
+    let selection = Selection::new(&arguments.metrics).with_halstead_tokens(
+        arguments.halstead_tokens && arguments.format == cli::OutputFormat::Json,
+    );
     let outcome = commands::run(arguments.command, selection, arguments.compile_commands).and_then(
         |result| {
             let mut writer = BufWriter::with_capacity(64 * 1024, std::io::stdout().lock());

@@ -74,5 +74,29 @@ fn selection_tracks_direct_metrics_and_dependencies() {
     let all = Selection::new(&[Metric::All]);
     assert!(all.includes(Metric::All));
     assert!(all.needs_cognitive());
+    assert!(!all.includes_halstead_tokens());
+    assert!(all.with_halstead_tokens(true).includes_halstead_tokens());
+    assert!(!nloc.with_halstead_tokens(true).includes_halstead_tokens());
     assert_eq!(Selection::default(), all);
+}
+
+#[test]
+fn cli_gates_halstead_tokens_behind_opt_in_flag() {
+    let default_args = Cli::try_parse_from(["entanglement", "file", "src/main.rs"]).unwrap();
+    assert!(!default_args.halstead_tokens);
+
+    let before =
+        Cli::try_parse_from(["entanglement", "--halstead-tokens", "file", "src/main.rs"]).unwrap();
+    assert!(before.halstead_tokens);
+
+    let after = Cli::try_parse_from([
+        "entanglement",
+        "repo",
+        ".",
+        "--halstead-tokens",
+        "--format",
+        "json",
+    ])
+    .unwrap();
+    assert!(after.halstead_tokens);
 }

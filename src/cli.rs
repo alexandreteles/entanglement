@@ -32,6 +32,10 @@ pub struct Cli {
     #[arg(long, value_enum, global = true, default_value_t = OutputFormat::Human)]
     pub format: OutputFormat,
 
+    /// Include per-occurrence Halstead operator and operand token lists in JSON reports.
+    #[arg(long, global = true)]
+    pub halstead_tokens: bool,
+
     /// Select an analysis mode.
     #[command(subcommand)]
     pub command: Command,

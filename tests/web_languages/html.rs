@@ -102,7 +102,12 @@ function memberTag() {
 "#;
     let ts = temp.path().join("template.ts");
     write(&ts, source);
-    let template_report = report(&run("file", &ts, None, Some("cc,cogc,halstead")));
+    let template_report = report(&support::run_with_tokens(
+        "file",
+        &ts,
+        None,
+        Some("cc,cogc,halstead"),
+    ));
     let template_file = &template_report["files"][0];
     let render = function(template_file, "render");
     assert_eq!(render["cyclomatic_complexity"], 4);

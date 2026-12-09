@@ -1,7 +1,7 @@
 mod support;
 use support::{
     file, function, has_operand_containing as named_operand, injection_count, recursive, report,
-    run, write,
+    run_with_tokens as run, write,
 };
 
 use serde_json::Value;

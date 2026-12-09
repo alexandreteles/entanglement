@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::HashSet;
 
 use serde::Serialize;
 
@@ -119,40 +119,79 @@ impl HalsteadMetrics {
         }
     }
 
-    /// Calculate metrics from token occurrences and retain them for reports.
-    pub fn from_tokens(tokens: impl IntoIterator<Item = HalsteadToken>) -> Self {
-        let (mut operators, mut operands): (Vec<_>, Vec<_>) = tokens
-            .into_iter()
-            .partition(|token| token.kind == HalsteadTokenKind::Operator);
-        let distinct = |tokens: &[HalsteadToken]| {
-            tokens
-                .iter()
-                .map(|token| token.token.as_str())
-                .collect::<BTreeSet<_>>()
-                .len()
-        };
-        operators.sort_by_key(|token| (token.start_byte, token.end_byte));
-        operands.sort_by_key(|token| (token.start_byte, token.end_byte));
+    /// Calculate metrics from borrowed token occurrences, optionally retaining token lists.
+    pub fn from_token_refs<'a>(
+        tokens: impl IntoIterator<Item = &'a HalsteadToken>,
+        retain_tokens: bool,
+    ) -> Self {
+        let mut distinct_operators = HashSet::<&'a str>::new();
+        let mut distinct_operands = HashSet::<&'a str>::new();
+        let mut total_operators = 0usize;
+        let mut total_operands = 0usize;
+        let mut operators = Vec::new();
+        let mut operands = Vec::new();
+
+        for token in tokens {
+            match token.kind {
+                HalsteadTokenKind::Operator => {
+                    total_operators += 1;
+                    distinct_operators.insert(token.token.as_str());
+                    if retain_tokens {
+                        operators.push(token.clone());
+                    }
+                }
+                HalsteadTokenKind::Operand => {
+                    total_operands += 1;
+                    distinct_operands.insert(token.token.as_str());
+                    if retain_tokens {
+                        operands.push(token.clone());
+                    }
+                }
+            }
+        }
+
         let mut result = Self::calculate(
-            distinct(&operators),
-            distinct(&operands),
-            operators.len(),
-            operands.len(),
+            distinct_operators.len(),
+            distinct_operands.len(),
+            total_operators,
+            total_operands,
         );
-        result.operators = operators;
-        result.operands = operands;
+        if retain_tokens {
+            sort_if_needed(&mut operators);
+            sort_if_needed(&mut operands);
+            result.operators = operators;
+            result.operands = operands;
+        }
         result
     }
 
     /// Return all occurrences in deterministic source order.
     pub fn tokens(&self) -> Vec<&HalsteadToken> {
-        let mut tokens = self
-            .operators
-            .iter()
-            .chain(&self.operands)
-            .collect::<Vec<_>>();
+        let mut merged = Vec::with_capacity(self.operators.len() + self.operands.len());
+        let (mut left, mut right) = (0, 0);
+        while left < self.operators.len() && right < self.operands.len() {
+            let operator = &self.operators[left];
+            let operand = &self.operands[right];
+            if (operator.start_byte, operator.end_byte) <= (operand.start_byte, operand.end_byte) {
+                merged.push(operator);
+                left += 1;
+            } else {
+                merged.push(operand);
+                right += 1;
+            }
+        }
+        merged.extend(&self.operators[left..]);
+        merged.extend(&self.operands[right..]);
+        merged
+    }
+}
+
+fn sort_if_needed(tokens: &mut [HalsteadToken]) {
+    let ordered = tokens.windows(2).all(|pair| {
+        (pair[0].start_byte, pair[0].end_byte) <= (pair[1].start_byte, pair[1].end_byte)
+    });
+    if !ordered {
         tokens.sort_by_key(|token| (token.start_byte, token.end_byte));
-        tokens
     }
 }
 
