@@ -75,7 +75,6 @@ impl<'a> Index<'a> {
             member_names_by_owner,
             visible_modules,
             source_edges,
-            argument_evidence: RefCell::default(),
         }
     }
 }

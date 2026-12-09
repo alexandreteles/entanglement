@@ -156,9 +156,10 @@ pub(super) fn resolve(
     {
         return vec![None; files.len()];
     }
+    use rayon::prelude::*;
     let index = Index::new(files, project);
     files
-        .iter()
+        .par_iter()
         .enumerate()
         .map(|(file, facts)| {
             (facts.resolution_family == ResolutionFamily::CFamily).then(|| {

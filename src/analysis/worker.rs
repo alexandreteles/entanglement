@@ -169,26 +169,14 @@ impl Worker {
             .map(Some)
     }
 
-    pub(super) fn analyze_target(
+    pub(super) fn analyze_selected_aliases(
         &mut self,
         target: PathBuf,
         aliases: Vec<PathBuf>,
-    ) -> Result<Option<ParsedFile>> {
-        let selected = aliases
-            .iter()
-            .find_map(|path| {
-                self.select_file(path)
-                    .transpose()
-                    .map(|choice| choice.map(|choice| (path, choice)))
-            })
-            .transpose()?;
-        let Some((path, choice)) = selected else {
-            return Ok(None);
-        };
+        choice: LanguageChoice,
+    ) -> Result<ParsedFile> {
         let source = fs::read(&target)?;
-        let path = path.to_path_buf();
-        let parsed =
-            self.analyze_selected_target(&path, target, Some(aliases), source, None, &[], choice)?;
-        Ok(Some(parsed))
+        let path = aliases[0].clone();
+        self.analyze_selected_target(&path, target, Some(aliases), source, None, &[], choice)
     }
 }

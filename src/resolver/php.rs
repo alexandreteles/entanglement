@@ -68,9 +68,10 @@ pub(super) fn resolve(
     {
         return vec![None; facts.len()];
     }
+    use rayon::prelude::*;
     let index = Index::new(graph, snapshot);
     facts
-        .iter()
+        .par_iter()
         .enumerate()
         .map(|(file, fact)| {
             (fact.resolution_family == ResolutionFamily::PhpNamespaces).then(|| {

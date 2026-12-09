@@ -117,32 +117,40 @@ fn resolve_references(
     graph: &ProgramGraph<'_>,
     kotlin_cache: &mut kotlin::ProjectCache,
 ) -> Vec<Vec<ReferenceAnalysis>> {
-    let mut index = Index::new(graph);
-    index.resolve_imports();
-    let mut file_resolutions = files::resolve(facts, graph);
-    let mut kotlin_resolutions = kotlin::resolve(facts, snapshot, graph, kotlin_cache);
-    let mut package_resolutions = packages::resolve(facts, snapshot, graph);
-    let mut php_resolutions = php::resolve(facts, snapshot, graph);
-    let mut c_resolutions = c_family::resolve(facts, &snapshot.c_project);
-    let mut csharp_resolutions = csharp::resolve(facts, &snapshot.csharp);
-    facts
+    let has_rust = facts
         .iter()
+        .any(|fact| fact.resolution_family == crate::languages::ResolutionFamily::RustCrates);
+    let rust_index = has_rust.then(|| {
+        let mut index = Index::new(graph);
+        index.resolve_imports();
+        index
+    });
+    let file_resolutions = files::resolve(facts, graph);
+    let kotlin_resolutions = kotlin::resolve(facts, snapshot, graph, kotlin_cache);
+    let package_resolutions = packages::resolve(facts, snapshot, graph);
+    let php_resolutions = php::resolve(facts, snapshot, graph);
+    let c_resolutions = c_family::resolve(facts, &snapshot.c_project);
+    let csharp_resolutions = csharp::resolve(facts, &snapshot.csharp);
+    facts
+        .par_iter()
         .enumerate()
-        .map(|(file_index, fact)| {
-            let resolved = file_resolutions[file_index]
-                .take()
-                .or_else(|| kotlin_resolutions[file_index].take())
-                .or_else(|| php_resolutions[file_index].take())
-                .or_else(|| c_resolutions[file_index].take())
-                .or_else(|| csharp_resolutions[file_index].take())
-                .or_else(|| package_resolutions[file_index].take());
-            resolve_fact(&index, file_index, fact, resolved)
-        })
-        .collect::<Vec<_>>()
+        .zip(file_resolutions.into_par_iter())
+        .zip(kotlin_resolutions.into_par_iter())
+        .zip(php_resolutions.into_par_iter())
+        .zip(c_resolutions.into_par_iter())
+        .zip(csharp_resolutions.into_par_iter())
+        .zip(package_resolutions.into_par_iter())
+        .map(
+            |(((((((file_index, fact), file_r), kotlin_r), php_r), c_r), csharp_r), pkg_r)| {
+                let resolved = file_r.or(kotlin_r).or(php_r).or(c_r).or(csharp_r).or(pkg_r);
+                resolve_fact(rust_index.as_ref(), file_index, fact, resolved)
+            },
+        )
+        .collect()
 }
 
 fn resolve_fact(
-    index: &Index,
+    index: Option<&Index>,
     file_index: usize,
     fact: &FileFactsView<'_>,
     resolved: Option<Vec<ReferenceAnalysis>>,
@@ -150,6 +158,9 @@ fn resolve_fact(
     if let Some(resolved) = resolved {
         return resolved;
     }
+    let Some(index) = index else {
+        return Vec::new();
+    };
     if fact.resolution_family != crate::languages::ResolutionFamily::RustCrates {
         return Vec::new();
     }
