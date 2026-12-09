@@ -18,6 +18,8 @@ pub(crate) struct SourceContext {
 pub(crate) struct ProjectCache {
     modules: HashMap<PathBuf, Vec<(String, PathBuf)>>,
     scripts: HashMap<PathBuf, build::BuildFacts>,
+    settings_roots: HashMap<PathBuf, Option<PathBuf>>,
+    build_roots: HashMap<PathBuf, Option<PathBuf>>,
 }
 
 impl ProjectCache {
@@ -44,10 +46,57 @@ impl ProjectCache {
                             .unwrap_or_else(|| {
                                 PathBuf::from(module.trim_start_matches(':').replace(':', "/"))
                             });
-                    (module, root.join(directory))
+                    (
+                        module,
+                        crate::snapshot::normalize_path(&root.join(directory)),
+                    )
                 })
                 .collect()
         })
+    }
+
+    fn manifest_root(
+        &mut self,
+        path: &Path,
+        snapshot: &Snapshot,
+        settings: bool,
+    ) -> Option<PathBuf> {
+        let names: &[&str] = if settings {
+            &["settings.gradle.kts", "settings.gradle"]
+        } else {
+            &["build.gradle.kts", "build.gradle"]
+        };
+        let map = if settings {
+            &mut self.settings_roots
+        } else {
+            &mut self.build_roots
+        };
+        let start = path.parent().unwrap_or(path);
+        let mut visited = Vec::new();
+        let mut found = None;
+        for directory in start.ancestors() {
+            if let Some(cached) = map.get(directory) {
+                found = cached.clone();
+                break;
+            }
+            if names.iter().any(|name| {
+                snapshot
+                    .read(&directory.join(name))
+                    .ok()
+                    .flatten()
+                    .is_some()
+            }) {
+                let matched = Some(directory.to_path_buf());
+                map.insert(directory.to_path_buf(), matched.clone());
+                found = matched;
+                break;
+            }
+            visited.push(directory.to_path_buf());
+        }
+        for directory in visited {
+            map.insert(directory, found.clone());
+        }
+        found
     }
 
     pub(super) fn script(&mut self, path: PathBuf, snapshot: &Snapshot) -> &build::BuildFacts {
@@ -67,7 +116,7 @@ pub(crate) fn source_context(
     cache: &mut ProjectCache,
 ) -> SourceContext {
     let absolute = path.to_path_buf();
-    let settings_root = manifest_root(path, snapshot, &["settings.gradle.kts", "settings.gradle"]);
+    let settings_root = cache.manifest_root(path, snapshot, true);
     let source_parts = path
         .components()
         .filter_map(|component| match component {
@@ -86,7 +135,7 @@ pub(crate) fn source_context(
                 .nth(path.components().count().saturating_sub(index + 1))
         })
         .map(Path::to_path_buf);
-    let build_root = manifest_root(path, snapshot, &["build.gradle.kts", "build.gradle"]);
+    let build_root = cache.manifest_root(path, snapshot, false);
     let settings_root = settings_root.or_else(|| build_root.clone());
     let project_root = settings_root
         .clone()
@@ -112,26 +161,9 @@ pub(crate) fn source_context(
     }
 }
 
-fn manifest_root(path: &Path, snapshot: &Snapshot, names: &[&str]) -> Option<PathBuf> {
-    path.ancestors()
-        .find(|directory| {
-            names.iter().any(|name| {
-                snapshot
-                    .read(&directory.join(name))
-                    .ok()
-                    .flatten()
-                    .is_some()
-            })
-        })
-        .map(Path::to_path_buf)
-}
-
 fn module_name(project_root: &Path, module_root: &Path, modules: &[(String, PathBuf)]) -> String {
     let normalized_root = crate::snapshot::normalize_path(module_root);
-    if let Some((module, _)) = modules
-        .iter()
-        .find(|(_, path)| crate::snapshot::normalize_path(path) == normalized_root)
-    {
+    if let Some((module, _)) = modules.iter().find(|(_, path)| path == &normalized_root) {
         return module.clone();
     }
     if crate::snapshot::normalize_path(project_root) == normalized_root {

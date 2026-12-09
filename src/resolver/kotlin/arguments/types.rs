@@ -70,6 +70,9 @@ pub(in crate::resolver::kotlin) fn substitute_type_name(
     type_name: &str,
     substitutions: &BTreeMap<String, String>,
 ) -> String {
+    if substitutions.is_empty() {
+        return type_name.to_owned();
+    }
     let mut result = String::with_capacity(type_name.len());
     for part in type_name.split_inclusive(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
         let identifier = part.trim_end_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_');

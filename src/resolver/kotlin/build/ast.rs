@@ -18,13 +18,31 @@ impl ScriptKind {
     }
 
     pub(super) fn parse(self, source: &str) -> Option<Tree> {
-        let language = match self {
-            Self::Kotlin => tree_sitter_kotlin::LANGUAGE,
-            Self::Groovy => tree_sitter_groovy::LANGUAGE,
+        use std::cell::RefCell;
+        thread_local! {
+            static KOTLIN_PARSER: RefCell<Option<Parser>> = const { RefCell::new(None) };
+            static GROOVY_PARSER: RefCell<Option<Parser>> = const { RefCell::new(None) };
+        }
+        let slot = match self {
+            Self::Kotlin => &KOTLIN_PARSER,
+            Self::Groovy => &GROOVY_PARSER,
         };
-        let mut parser = Parser::new();
-        parser.set_language(&language.into()).ok()?;
-        parser.parse(source, None)
+        slot.with(|cell| {
+            let mut slot = cell.borrow_mut();
+            let parser = match slot.as_mut() {
+                Some(parser) => parser,
+                None => {
+                    let language = match self {
+                        Self::Kotlin => tree_sitter_kotlin::LANGUAGE,
+                        Self::Groovy => tree_sitter_groovy::LANGUAGE,
+                    };
+                    let mut parser = Parser::new();
+                    parser.set_language(&language.into()).ok()?;
+                    slot.insert(parser)
+                }
+            };
+            parser.parse(source, None)
+        })
     }
 }
 

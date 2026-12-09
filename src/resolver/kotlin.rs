@@ -34,7 +34,7 @@ use symbols::*;
 use crate::graph::{
     CallArgumentFact, CallConvention, CallDispatch, CallFacts, CallableSignature,
     DeclarationExecutionFacts, DeclarationFacts, DeclarationKind, FileFactsView, ProgramGraph,
-    ProgramSymbolId, ReceiverScope, SemanticVisibility,
+    ReceiverScope, SemanticVisibility,
 };
 use crate::languages::ResolutionFamily;
 use crate::model::{
@@ -46,13 +46,13 @@ use crate::snapshot::Snapshot;
 struct Candidate<'a> {
     /// Stable position in `Index::candidates`, used as the resolver-local id.
     candidate_index: usize,
-    graph_id: ProgramSymbolId,
     symbol: &'a SymbolId,
     file: usize,
     definition: &'a crate::model::Definition,
     package: &'a [String],
     owner: &'a [String],
     declaration: Option<&'a DeclarationFacts>,
+    is_local: bool,
 }
 
 impl std::ops::Deref for Candidate<'_> {
@@ -69,11 +69,16 @@ impl Candidate<'_> {
     }
 }
 
+type OwnerKey<'a> = (&'a [String], &'a [String]);
+
 struct Index<'a> {
     graph: &'a ProgramGraph<'a>,
     sources: Vec<SourceContext>,
     candidates: Vec<Candidate<'a>>,
     by_name: HashMap<String, Vec<usize>>,
+    by_file: Vec<Vec<usize>>,
+    companions_by_owner: HashMap<OwnerKey<'a>, Vec<usize>>,
+    member_names_by_owner: HashMap<OwnerKey<'a>, BTreeSet<&'a str>>,
     visible_modules: HashMap<String, HashMap<Option<String>, BTreeSet<String>>>,
     source_edges: HashMap<PathBuf, BTreeMap<String, BTreeSet<String>>>,
     argument_evidence: RefCell<HashMap<(usize, usize, usize), Rc<CallArgumentEvidence>>>,
@@ -159,12 +164,6 @@ pub(super) fn structural_members(
         return Vec::new();
     }
     let index = Index::new(facts, snapshot, graph, cache, &contexts);
-    let names = index
-        .candidates
-        .iter()
-        .filter(|candidate| !candidate.owner.is_empty())
-        .map(|candidate| candidate.name.clone())
-        .collect::<BTreeSet<_>>();
     index
         .candidates
         .iter()
@@ -181,20 +180,29 @@ pub(super) fn structural_members(
                 context_id: candidate.context_id,
                 ..Default::default()
             };
+            let type_name = candidate_type_name(candidate);
+            let mut names = BTreeSet::new();
+            index.collect_type_member_names(
+                candidate.file,
+                &reference,
+                &type_name,
+                &mut HashSet::new(),
+                &mut names,
+            );
             names
-                .iter()
+                .into_iter()
                 .filter_map(|name| {
                     let members = index.members_of_type_seen(
                         candidate.file,
                         &reference,
                         name,
-                        &candidate_type_name(candidate),
+                        &type_name,
                         false,
                         &mut BTreeSet::new(),
                     );
                     super::outcomes::structural_member_selection(
                         candidate.symbol.clone(),
-                        name.clone(),
+                        name.to_owned(),
                         members.into_iter().map(|member| {
                             let target = &index.candidates[member];
                             (target.symbol.clone(), candidate_visibility(target))

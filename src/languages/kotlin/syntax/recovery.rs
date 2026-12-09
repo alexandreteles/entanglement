@@ -9,6 +9,9 @@ pub(in crate::languages::kotlin) fn recovered_types(
     root: Node<'_>,
     source: &[u8],
 ) -> Vec<RecoveredType> {
+    if !root.has_error() {
+        return Vec::new();
+    }
     let mut recovered = Vec::new();
     // Keep preorder so duplicate recovery candidates retain the same ERROR
     // owner when nested nodes cover the same declaration range.
@@ -178,16 +181,13 @@ pub(super) fn is_name_token(node: Node<'_>) -> bool {
 }
 
 pub(super) fn push_children<'tree>(node: Node<'tree>, pending: &mut Vec<Node<'tree>>) {
-    pending.extend(
-        (0..node.child_count())
-            .rev()
-            .filter_map(|index| node.child(index)),
-    );
+    let mut cursor = node.walk();
+    let children: Vec<_> = node.children(&mut cursor).collect();
+    pending.extend(children.into_iter().rev());
 }
 pub(super) fn direct_children<'tree>(node: Node<'tree>) -> Vec<Node<'tree>> {
-    (0..node.child_count())
-        .filter_map(|index| node.child(index))
-        .collect()
+    let mut cursor = node.walk();
+    node.children(&mut cursor).collect()
 }
 pub(super) fn matching_closing_brace<'tree>(
     leaves: &[Node<'tree>],

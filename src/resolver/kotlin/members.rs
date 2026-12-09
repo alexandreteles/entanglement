@@ -53,6 +53,61 @@ impl Index<'_> {
         self.merge_inherited_members(members, inherited)
     }
 
+    pub(super) fn collect_type_member_names<'b>(
+        &'b self,
+        file: usize,
+        reference: &Reference,
+        type_name: &str,
+        seen: &mut HashSet<usize>,
+        names: &mut BTreeSet<&'b str>,
+    ) {
+        let classes = self.type_candidates(file, reference, type_name);
+        if let [class] = classes.as_slice()
+            && let Some(alias) = class
+                .declaration
+                .and_then(|declaration| declaration.alias_target.as_deref())
+            && alias.rsplit('.').next().unwrap_or(alias)
+                != type_name.rsplit('.').next().unwrap_or(type_name)
+        {
+            self.collect_type_member_names(file, reference, alias, seen, names);
+        }
+        for class in classes {
+            if !seen.insert(class.candidate_index) {
+                continue;
+            }
+            let owner = extended_owner(class.owner, &class.name);
+            if let Some(member_names) = self
+                .member_names_by_owner
+                .get(&(class.package, owner.as_slice()))
+            {
+                names.extend(member_names.iter().copied());
+            }
+            let Some(declaration) = class.declaration else {
+                continue;
+            };
+            let class_reference = Reference {
+                path: vec![class.name.clone()],
+                module: class.module.clone(),
+                kind: ReferenceKind::Type,
+                start_byte: class.start_byte,
+                end_byte: class.end_byte,
+                scope_start: class.scope_start,
+                scope_end: class.scope_end,
+                context_id: class.context_id,
+                ..Default::default()
+            };
+            for supertype in &declaration.supertypes {
+                self.collect_type_member_names(
+                    class.file,
+                    &class_reference,
+                    supertype,
+                    seen,
+                    names,
+                );
+            }
+        }
+    }
+
     pub(super) fn direct_member_candidates(
         &self,
         file: usize,
@@ -66,7 +121,9 @@ impl Index<'_> {
         self.named(name)
             .filter(|candidate| !candidate.owner.is_empty())
             .filter(|candidate| {
-                owners.contains(&(candidate.package.to_vec(), candidate.owner.to_vec()))
+                owners.iter().any(|(package, owner)| {
+                    package.as_slice() == candidate.package && owner.as_slice() == candidate.owner
+                })
             })
             .filter(|candidate| self.visible_in_source_set(file, candidate))
             .map(|candidate| candidate.candidate_index)
@@ -84,11 +141,12 @@ impl Index<'_> {
                 .declaration
                 .is_some_and(|item| item.kind == DeclarationKind::Object)
         });
-        let companions = self.candidates.iter().filter(|candidate| {
-            candidate
-                .declaration
-                .is_some_and(|item| item.kind == DeclarationKind::CompanionObject)
-                && owners.contains(&(candidate.package.to_vec(), candidate.owner.to_vec()))
+        let companions = owners.iter().flat_map(|(package, owner)| {
+            self.companions_by_owner
+                .get(&(package.as_slice(), owner.as_slice()))
+                .into_iter()
+                .flatten()
+                .map(|&index| &self.candidates[index])
         });
         objects
             .chain(companions)

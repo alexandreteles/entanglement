@@ -61,19 +61,21 @@ impl Index<'_> {
     ) -> bool {
         candidate.file == file
             && candidate.owner.last().is_some_and(|owner| {
-                self.candidates.iter().any(|possible_owner| {
-                    possible_owner.file == file
-                        && possible_owner.name == *owner
-                        && possible_owner.scope_start <= reference.start_byte
-                        && reference.start_byte < possible_owner.scope_end
-                })
+                self.by_file
+                    .get(file)
+                    .into_iter()
+                    .flatten()
+                    .map(|&index| &self.candidates[index])
+                    .any(|possible_owner| {
+                        possible_owner.name == *owner
+                            && possible_owner.scope_start <= reference.start_byte
+                            && reference.start_byte < possible_owner.scope_end
+                    })
             })
     }
 
     pub(super) fn is_local_candidate(&self, candidate: &Candidate) -> bool {
-        self.graph
-            .definition(candidate.graph_id)
-            .is_some_and(|definition| self.graph.is_local_definition(candidate.file, definition))
+        candidate.is_local
     }
 
     pub(super) fn module_visible(&self, caller: &SourceContext, target: &SourceContext) -> bool {
@@ -102,8 +104,7 @@ impl Index<'_> {
             // A module's test source sets are not on another module's compile
             // classpath. Common production code is visible to all platforms;
             // platform production sets require a matching caller set.
-            if target.eq_ignore_ascii_case("test") || target.to_ascii_lowercase().ends_with("test")
-            {
+            if target.eq_ignore_ascii_case("test") || ends_with_ignore_ascii_case(target, "test") {
                 return false;
             }
             if target.eq_ignore_ascii_case("main") || target == "commonMain" {
@@ -158,4 +159,9 @@ impl Index<'_> {
             .flatten()
             .map(|index| &self.candidates[*index])
     }
+}
+
+fn ends_with_ignore_ascii_case(value: &str, suffix: &str) -> bool {
+    value.len() >= suffix.len()
+        && value.as_bytes()[value.len() - suffix.len()..].eq_ignore_ascii_case(suffix.as_bytes())
 }
