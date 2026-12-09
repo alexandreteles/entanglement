@@ -11,7 +11,7 @@ mod worker;
 
 pub(crate) use worker::{ParsedFile, Worker};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use rayon::prelude::*;
@@ -54,32 +54,54 @@ where
     I: IntoIterator<Item = Result<PathBuf>>,
     I::IntoIter: Send,
 {
-    let mut groups = BTreeMap::<PathBuf, BTreeSet<PathBuf>>::new();
-    for path in paths {
-        let path = path?;
-        groups
-            .entry(input::path_identity(&path)?)
-            .or_default()
-            .insert(path);
-    }
+    let raw_paths = paths.into_iter().collect::<Result<Vec<_>>>()?;
+    let registry = crate::languages::Registry::shared()?;
+    // Filter unsupported files and canonicalize supported paths in parallel.
+    let selected = raw_paths
+        .into_par_iter()
+        .map(
+            |path| -> Result<Option<(PathBuf, PathBuf, crate::languages::LanguageChoice)>> {
+                let Some(choice) = registry.select_file(&path)? else {
+                    return Ok(None);
+                };
+                let target = input::path_identity(&path)?;
+                Ok(Some((target, path, choice)))
+            },
+        )
+        .collect::<Result<Vec<_>>>()?;
 
-    let parsed: Vec<_> = groups
+    let mut groups =
+        BTreeMap::<PathBuf, BTreeMap<PathBuf, crate::languages::LanguageChoice>>::new();
+    for (target, path, choice) in selected.into_iter().flatten() {
+        groups.entry(target).or_default().insert(path, choice);
+    }
+    let tasks: Vec<_> = groups
         .into_iter()
-        .par_bridge()
+        .map(|(target, aliases)| {
+            let mut entries = aliases.into_iter();
+            let (first_path, choice) = entries.next().expect("non-empty target group");
+            let mut alias_paths = Vec::with_capacity(entries.len() + 1);
+            alias_paths.push(first_path);
+            alias_paths.extend(entries.map(|(path, _)| path));
+            (target, alias_paths, choice)
+        })
+        .collect();
+
+    let mut files = tasks
+        .into_par_iter()
         .map_init(
             || Worker::new(Selection::default()).map_err(|error| error.to_string()),
-            |worker, (target, aliases)| match worker {
+            |worker, (target, aliases, choice)| match worker {
                 Ok(worker) => {
                     worker.selection = selection_for(&target);
                     worker
-                        .analyze_target(target, aliases.into_iter().collect())
-                        .map(|file| file.map(|file| (file.facts.path.clone(), project(file))))
+                        .analyze_selected_aliases(target, aliases, choice)
+                        .map(|file| (file.facts.path.clone(), project(file)))
                 }
                 Err(error) => Err(error.clone().into()),
             },
         )
         .collect::<Result<Vec<_>>>()?;
-    let mut files: Vec<_> = parsed.into_iter().flatten().collect();
     files.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(files.into_iter().map(|(_, file)| file).collect())
 }

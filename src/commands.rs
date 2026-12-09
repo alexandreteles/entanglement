@@ -35,7 +35,7 @@ pub(crate) fn run(
             let path = std::path::absolute(path)?;
             snapshot.csharp_root = Some(path.clone());
             let files = crate::analysis::analyze_paths(
-                crate::input::discover(&path)?,
+                crate::input::discover_parallel(&path)?.into_iter().map(Ok),
                 selection,
                 |parsed| {
                     if needs_prepare_retention(&parsed) {

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, RwLock};
 
 use crate::Result;
 
@@ -15,7 +15,7 @@ pub(crate) struct Snapshot {
     pub csharp: crate::languages::csharp::project::Project,
     pub compile_commands: Option<PathBuf>,
     pub c_project: crate::languages::c_family::project::Project,
-    files: Mutex<BTreeMap<PathBuf, Contents>>,
+    files: RwLock<BTreeMap<PathBuf, Contents>>,
 }
 
 impl Clone for Snapshot {
@@ -25,7 +25,7 @@ impl Clone for Snapshot {
             csharp: Default::default(),
             compile_commands: self.compile_commands.clone(),
             c_project: Default::default(),
-            files: Mutex::new(self.files.lock().expect("snapshot lock").clone()),
+            files: RwLock::new(self.files.read().expect("snapshot lock").clone()),
         }
     }
 }
@@ -45,7 +45,7 @@ impl Snapshot {
                 paths.insert(entry);
             }
         }
-        for (path, contents) in self.files.lock().expect("snapshot lock").iter() {
+        for (path, contents) in self.files.read().expect("snapshot lock").iter() {
             if path.starts_with(root) && matches(path) {
                 if contents.as_ref().is_ok_and(Option::is_some) {
                     paths.insert(path.clone());
@@ -75,11 +75,16 @@ impl Snapshot {
     /// Observe each physical file once, including missing and unreadable files.
     pub(crate) fn read(&self, path: &Path) -> Contents {
         let key = crate::input::path_identity(path).map_err(|error| error.to_string())?;
+        if let Some(cached) = self.files.read().expect("snapshot lock").get(&key) {
+            return cached.clone();
+        }
+        // Perform filesystem I/O without holding the snapshot map lock.
+        let loaded = read(&key);
         self.files
-            .lock()
+            .write()
             .expect("snapshot lock")
-            .entry(key.clone())
-            .or_insert_with(|| read(&key))
+            .entry(key)
+            .or_insert(loaded)
             .clone()
     }
 
@@ -123,7 +128,7 @@ impl Snapshot {
     fn put(&self, path: &Path, contents: Option<Arc<[u8]>>) -> Result<()> {
         let key = crate::input::path_identity(path)?;
         self.files
-            .lock()
+            .write()
             .expect("snapshot lock")
             .insert(key, Ok(contents));
         Ok(())

@@ -1,5 +1,14 @@
 use super::*;
 
+thread_local! {
+    static ARGUMENT_EVIDENCE: RefCell<HashMap<(usize, usize, usize), Rc<CallArgumentEvidence>>> =
+        RefCell::new(HashMap::new());
+}
+
+pub(super) fn clear_argument_evidence() {
+    ARGUMENT_EVIDENCE.with(|cache| cache.borrow_mut().clear());
+}
+
 impl Index<'_> {
     pub(super) fn callee_reference_for_call<'b>(
         &'b self,
@@ -19,12 +28,8 @@ impl Index<'_> {
         // Calls are immutable canonical graph facts. Context is explicit:
         // embedded Kotlin contexts may share the same source byte positions.
         let key = (file, context_id, call as *const CallFacts as usize);
-        let evidence = self
-            .argument_evidence
-            .borrow_mut()
-            .entry(key)
-            .or_default()
-            .clone();
+        let evidence =
+            ARGUMENT_EVIDENCE.with(|cache| cache.borrow_mut().entry(key).or_default().clone());
         CallArguments::new(&call.arguments, evidence)
     }
 

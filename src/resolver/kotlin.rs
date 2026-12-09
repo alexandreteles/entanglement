@@ -81,7 +81,6 @@ struct Index<'a> {
     member_names_by_owner: HashMap<OwnerKey<'a>, BTreeSet<&'a str>>,
     visible_modules: HashMap<String, HashMap<Option<String>, BTreeSet<String>>>,
     source_edges: HashMap<PathBuf, BTreeMap<String, BTreeSet<String>>>,
-    argument_evidence: RefCell<HashMap<(usize, usize, usize), Rc<CallArgumentEvidence>>>,
 }
 
 pub(super) fn resolve(
@@ -90,6 +89,7 @@ pub(super) fn resolve(
     graph: &ProgramGraph<'_>,
     cache: &mut ProjectCache,
 ) -> Vec<Option<Vec<ReferenceAnalysis>>> {
+    use rayon::prelude::*;
     let contexts = kotlin_contexts(facts);
     let active = facts.iter().zip(&contexts).any(|(fact, contexts)| {
         fact.references()
@@ -100,11 +100,12 @@ pub(super) fn resolve(
     }
     let index = Index::new(facts, snapshot, graph, cache, &contexts);
     facts
-        .iter()
-        .zip(contexts)
+        .par_iter()
+        .zip(contexts.into_par_iter())
         .enumerate()
         .map(|(file, (fact, contexts))| {
-            fact.references()
+            let result = fact
+                .references()
                 .any(|reference| contexts.contains(&reference.context_id))
                 .then(|| {
                     fact.references()
@@ -116,7 +117,9 @@ pub(super) fn resolve(
                             }
                         })
                         .collect()
-                })
+                });
+            calls::clear_argument_evidence();
+            result
         })
         .collect()
 }
@@ -163,12 +166,13 @@ pub(super) fn structural_members(
     if contexts.iter().all(HashSet::is_empty) {
         return Vec::new();
     }
+    use rayon::prelude::*;
     let index = Index::new(facts, snapshot, graph, cache, &contexts);
     index
         .candidates
-        .iter()
+        .par_iter()
         .filter(|candidate| is_type_declaration(candidate))
-        .flat_map(|candidate| {
+        .flat_map_iter(|candidate| {
             let reference = Reference {
                 path: vec![candidate.name.clone()],
                 module: candidate.module.clone(),
@@ -189,7 +193,7 @@ pub(super) fn structural_members(
                 &mut HashSet::new(),
                 &mut names,
             );
-            names
+            let items = names
                 .into_iter()
                 .filter_map(|name| {
                     let members = index.members_of_type_seen(
@@ -210,7 +214,9 @@ pub(super) fn structural_members(
                         Vec::new(),
                     )
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            calls::clear_argument_evidence();
+            items
         })
         .collect()
 }

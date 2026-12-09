@@ -11,21 +11,30 @@ impl<'a> ProgramGraph<'a> {
         &self,
         resolutions: &[Vec<ReferenceAnalysis>],
     ) -> ExecutionGraph {
-        let mut calls = Vec::new();
-        for (file_index, fact) in self.facts.iter().enumerate() {
-            let Some(analyses) = resolutions.get(file_index) else {
-                continue;
-            };
-            for (reference, analysis) in fact.references().zip(analyses) {
-                let Some(target) = self.resolved_reference_target(reference, analysis) else {
-                    continue;
+        use rayon::prelude::*;
+        let mut calls: Vec<CallEdge> = self
+            .facts
+            .par_iter()
+            .enumerate()
+            .flat_map(|(file_index, fact)| {
+                let mut local = Vec::new();
+                let Some(analyses) = resolutions.get(file_index) else {
+                    return local;
                 };
-                self.append_execution_calls(file_index, reference, analysis, target, &mut calls);
-                calls.extend(self.legacy_call_edge(file_index, reference, analysis, target));
-            }
-        }
+                for (reference, analysis) in fact.references().zip(analyses) {
+                    let Some(target) = self.resolved_reference_target(reference, analysis) else {
+                        continue;
+                    };
+                    self.append_execution_calls(
+                        file_index, reference, analysis, target, &mut local,
+                    );
+                    local.extend(self.legacy_call_edge(file_index, reference, analysis, target));
+                }
+                local
+            })
+            .collect();
         calls.extend(self.implicit_initialization_edges());
-        calls.sort();
+        calls.par_sort_unstable();
         calls.dedup();
         self.index_execution_relations(calls)
     }

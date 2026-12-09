@@ -21,6 +21,12 @@ pub(super) fn resolve(
     facts: &[FileFactsView<'_>],
     graph: &ProgramGraph<'_>,
 ) -> Vec<Option<Vec<ReferenceAnalysis>>> {
+    if !facts
+        .iter()
+        .any(|fact| fact.resolution_family == crate::languages::ResolutionFamily::FileModules)
+    {
+        return vec![None; facts.len()];
+    }
     let index = Index::new(facts, graph);
     facts
         .par_iter()
