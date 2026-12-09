@@ -65,8 +65,9 @@ pub(super) fn required(
     if declaration.is_some_and(|declaration| declaration.modifiers.is_abstract) {
         return true;
     }
-    let written = super::capture::text(node, source);
-    if written
+    let bytes = source.get(node.byte_range()).unwrap_or_default();
+    let prefix = &bytes[..bytes.len().min(128)];
+    if String::from_utf8_lossy(prefix)
         .split_whitespace()
         .take(4)
         .any(|word| word == "abstract")
@@ -90,8 +91,8 @@ pub(super) fn required(
         "property" => {
             declaration.is_some_and(|declaration| declaration.is_interface_member)
                 && !has_body
-                && !written.contains('=')
-                && !written.contains("get(")
+                && memchr::memchr(b'=', bytes).is_none()
+                && memchr::memmem::find(bytes, b"get(").is_none()
         }
         _ => false,
     }

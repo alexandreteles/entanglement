@@ -45,9 +45,7 @@ impl Analysis<'_> {
         members: &mut [EffectiveMember],
     ) -> Vec<String> {
         let mut obligations = Vec::new();
-        for selection in self.selections.iter().filter(|selection| {
-            symbol_unit(&selection.owner, &self.declarations).as_deref() == Some(unit)
-        }) {
+        for selection in self.selections_by_unit.get(unit).into_iter().flatten() {
             obligations.extend(selection.obligations.iter().cloned());
             for (symbol, visibility) in &selection.visibility {
                 let Some(origin) = symbol_member(symbol, self.facts) else {

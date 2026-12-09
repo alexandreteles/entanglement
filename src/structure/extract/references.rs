@@ -24,17 +24,21 @@ pub(super) fn reference_relationships(
     fact: &FileFacts,
     store: &SemanticStore,
     symbols: &SymbolTargets,
+    resolutions: &super::relationship_capture::ResolutionIndex<'_>,
     reference: &Reference,
 ) -> Vec<Relationship> {
     if reference.kind == ReferenceKind::Macro {
         return Vec::new();
     }
     let source_module = module_id(&fact.analysis.path);
-    let resolved = fact.analysis.resolution.iter().find(|item| {
-        item.start_byte == reference.start_byte
-            && item.end_byte == reference.end_byte
-            && item.path == reference.path
-    });
+    let resolved = resolutions
+        .get(&(reference.start_byte, reference.end_byte))
+        .and_then(|items| {
+            items
+                .iter()
+                .copied()
+                .find(|item| item.path == reference.path)
+        });
     let (resolution, target_module, target_type) = target(fact, reference, symbols, resolved);
     let owner = store
         .semantic
