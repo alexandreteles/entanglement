@@ -9,7 +9,7 @@ impl Analysis<'_> {
         if self.ambiguous.contains(unit) {
             return EffectiveDeclaration {
                 unit: unit.to_owned(),
-                evidence: declaration_evidence(unit, self.facts),
+                evidence: self.declaration_evidence(unit),
                 status: CoverageStatus::Unavailable,
                 members: Vec::new(),
                 types: Vec::new(),
@@ -28,18 +28,17 @@ impl Analysis<'_> {
             &declaration.record.kind,
         );
         let mut obligations = self
-            .snapshot
-            .relationships
-            .iter()
+            .relationships_by_source
+            .get(unit)
+            .into_iter()
+            .flatten()
             .filter(|edge| {
-                edge.source == unit
-                    && matches!(
-                        edge.kind,
-                        RelationshipKind::Inherit
-                            | RelationshipKind::Compose
-                            | RelationshipKind::Implement
-                    )
-                    && edge.resolution != ResolutionStatus::Resolved
+                matches!(
+                    edge.kind,
+                    RelationshipKind::Inherit
+                        | RelationshipKind::Compose
+                        | RelationshipKind::Implement
+                ) && edge.resolution != ResolutionStatus::Resolved
             })
             .map(|edge| format!("unresolved:{}", edge.target))
             .collect::<Vec<_>>();
@@ -58,11 +57,10 @@ impl Analysis<'_> {
                 vec![unit.to_owned()]
             });
         let selected = self
-            .selections
-            .iter()
-            .filter(|selection| {
-                symbol_unit(&selection.owner, &self.declarations).as_deref() == Some(unit)
-            })
+            .selections_by_unit
+            .get(unit)
+            .into_iter()
+            .flatten()
             .map(|selection| (selection.name.clone(), selection.origins.as_slice()))
             .collect::<BTreeMap<_, _>>();
         let candidates = candidates(&order, &paths, &self.direct);
@@ -84,7 +82,7 @@ impl Analysis<'_> {
                     written,
                     unit,
                     &self.declarations,
-                    self.snapshot,
+                    &self.relationships_by_source,
                     &mut BTreeSet::new(),
                 ),
                 origin: unit.to_owned(),
@@ -103,7 +101,7 @@ impl Analysis<'_> {
             .chain(
                 members
                     .iter()
-                    .flat_map(|member| member_types(&member.origin, self.facts)),
+                    .flat_map(|member| member_types(&member.origin, &self.member_types_by_origin)),
             )
             .collect();
         for structure in &mut types {
@@ -111,19 +109,14 @@ impl Analysis<'_> {
                 continue;
             }
             let source = self
-                .direct
-                .iter()
-                .find(|(_, members)| {
-                    members
-                        .iter()
-                        .any(|member| member.origin == structure.origin)
-                })
-                .map_or(unit, |(source, _)| source);
+                .origin_to_unit
+                .get(&structure.origin)
+                .map_or(unit, String::as_str);
             structure.expanded = expand_alias(
                 &structure.written,
                 source,
                 &self.declarations,
-                self.snapshot,
+                &self.relationships_by_source,
                 &mut BTreeSet::new(),
             );
         }

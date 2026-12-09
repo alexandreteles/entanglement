@@ -17,27 +17,39 @@ pub(crate) fn capture(tree: &Tree, source: &[u8], language: &str, facts: &mut Se
         crate::structure::csharp::fingerprints(tree.root_node(), source, facts);
         return;
     }
-    visit(tree.root_node(), source, &[], facts);
+    let mut owners = Vec::new();
+    visit(tree.root_node(), source, &mut owners, facts);
 }
 
-fn visit(node: Node<'_>, source: &[u8], owners: &[String], facts: &mut SemanticStore) {
-    let mut child_owners = owners.to_vec();
+fn visit(node: Node<'_>, source: &[u8], owners: &mut Vec<String>, facts: &mut SemanticStore) {
+    let saved_len = owners.len();
+    let mut replaced: Option<Vec<String>> = None;
     if let Some(record) = implementation(node, source) {
-        child_owners = record.owner.clone();
+        replaced = Some(std::mem::replace(owners, record.owner.clone()));
         facts.semantic.structure.push(record);
     }
-    if let Some(record) = declaration(node, source, owners, facts) {
+    if let Some(record) = declaration(node, source, replaced.as_deref().unwrap_or(owners), facts) {
         if record.is_type || record.kind == "member" {
-            if owners.is_empty() && !record.owner.is_empty() {
-                child_owners = record.owner.clone();
+            let original_empty = replaced.as_deref().unwrap_or(owners).is_empty();
+            if original_empty && !record.owner.is_empty() {
+                if replaced.is_none() {
+                    replaced = Some(std::mem::replace(owners, record.owner.clone()));
+                } else {
+                    *owners = record.owner.clone();
+                }
             }
-            child_owners.push(record.name.clone());
+            owners.push(record.name.clone());
         }
         store_declaration(record, node, source, facts);
     }
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
-        visit(child, source, &child_owners, facts);
+        visit(child, source, owners, facts);
+    }
+    if let Some(previous) = replaced {
+        *owners = previous;
+    } else {
+        owners.truncate(saved_len);
     }
 }
 

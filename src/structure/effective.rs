@@ -14,7 +14,6 @@ mod types;
 /// Compare established requirements, type structure, and selected bodies.
 /// Reduced coverage produces a coverage event instead of a claimed removal.
 pub(crate) use comparison::compare;
-use evidence::declaration_evidence;
 use hierarchy::{parent_map, provenance};
 use members::{direct_members, member_id, symbol_member, symbol_unit};
 use selection::candidates;
@@ -24,8 +23,9 @@ use super::extract::{self, SyntaxDeclaration};
 use super::model::*;
 use super::types::TypeStructure;
 use crate::model::{FileFacts, SemanticStore, SymbolId};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 /// A member requirement and its established implementation origin.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,8 +73,12 @@ struct Analysis<'a> {
     snapshot: &'a StructureSnapshot,
     declarations: BTreeMap<String, Declaration<'a>>,
     direct: BTreeMap<String, Vec<EffectiveMember>>,
+    origin_to_unit: HashMap<String, String>,
     parents: BTreeMap<String, Vec<String>>,
-    selections: Vec<crate::resolver::StructuralMemberSelection>,
+    selections_by_unit: HashMap<String, Vec<crate::resolver::StructuralMemberSelection>>,
+    relationships_by_source: HashMap<&'a str, Vec<&'a Relationship>>,
+    member_types_by_origin: HashMap<String, Vec<&'a super::types::TypeExpression>>,
+    declaration_evidence_by_unit: HashMap<String, Vec<Evidence>>,
     ambiguous: BTreeSet<String>,
 }
 
@@ -86,26 +90,73 @@ pub(crate) fn analyze(
     source_snapshot: &crate::snapshot::Snapshot,
     resolver: &crate::resolver::StructuralResolver<'_>,
 ) -> Vec<EffectiveDeclaration> {
-    let records: Vec<_> = extract::iter_records(facts)
-        .filter(|(_, _, _, record)| record.is_type)
-        .map(|(file, fact, store, record)| {
-            (
-                extract::type_id(fact, store, record),
+    let mut records = Vec::new();
+    let mut declaration_evidence_by_unit = HashMap::<String, Vec<Evidence>>::new();
+    let mut member_types_by_origin = HashMap::<String, Vec<&super::types::TypeExpression>>::new();
+    for (file, fact, store, record) in extract::iter_records(facts) {
+        if record.is_type {
+            let unit = extract::type_id(fact, store, record);
+            declaration_evidence_by_unit
+                .entry(unit.clone())
+                .or_default()
+                .push(Evidence {
+                    path: fact.analysis.path.clone(),
+                    start: record.start,
+                    end: record.end,
+                    owner: unit.clone(),
+                    detail: record.kind.clone(),
+                });
+            records.push((
+                unit,
                 Declaration {
                     file,
                     fact,
                     store,
                     record,
                 },
-            )
-        })
-        .collect();
+            ));
+        }
+        if record.public && !record.types.is_empty() {
+            let origin = member_id(fact, store, record);
+            member_types_by_origin
+                .entry(origin)
+                .or_default()
+                .extend(record.types.iter());
+        }
+    }
     let mut identities = BTreeSet::new();
     let ambiguous = records
         .iter()
         .filter(|(unit, _)| !identities.insert(unit.clone()))
         .map(|(unit, _)| unit.clone())
         .collect::<BTreeSet<_>>();
+    let declarations_map: BTreeMap<String, Declaration<'_>> = records.into_iter().collect();
+    let direct: BTreeMap<String, Vec<EffectiveMember>> = direct_members(facts)
+        .into_iter()
+        .filter(|(unit, _)| !ambiguous.contains(unit))
+        .collect();
+    let mut origin_to_unit = HashMap::new();
+    for (source, members) in &direct {
+        for member in members {
+            origin_to_unit
+                .entry(member.origin.clone())
+                .or_insert_with(|| source.clone());
+        }
+    }
+    let mut relationships_by_source = HashMap::<&str, Vec<&Relationship>>::new();
+    for edge in &snapshot.relationships {
+        relationships_by_source
+            .entry(edge.source.as_str())
+            .or_default()
+            .push(edge);
+    }
+    let mut selections_by_unit =
+        HashMap::<String, Vec<crate::resolver::StructuralMemberSelection>>::new();
+    for selection in resolver.members(source_snapshot) {
+        if let Some(unit) = symbol_unit(&selection.owner, &declarations_map) {
+            selections_by_unit.entry(unit).or_default().push(selection);
+        }
+    }
     let analysis = Analysis {
         virtual_bases: snapshot
             .relationships
@@ -121,20 +172,21 @@ pub(crate) fn analyze(
             .collect(),
         facts,
         snapshot,
-        declarations: records.into_iter().collect(),
-        direct: direct_members(facts)
-            .into_iter()
-            .filter(|(unit, _)| !ambiguous.contains(unit))
-            .collect(),
+        declarations: declarations_map,
+        direct,
+        origin_to_unit,
         parents: parent_map(snapshot),
-        selections: resolver.members(source_snapshot),
+        selections_by_unit,
+        relationships_by_source,
+        member_types_by_origin,
+        declaration_evidence_by_unit,
         ambiguous,
     };
-    let mut declarations = analysis
-        .declarations
-        .iter()
+    let declaration_entries: Vec<_> = analysis.declarations.iter().collect();
+    let mut declarations: Vec<_> = declaration_entries
+        .into_par_iter()
         .map(|(unit, declaration)| analysis.declaration(unit, declaration))
-        .collect::<Vec<_>>();
+        .collect();
     go::analyze(
         facts,
         &analysis.declarations,

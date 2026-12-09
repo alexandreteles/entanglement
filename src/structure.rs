@@ -66,8 +66,10 @@ pub(crate) fn analyze(
     let resolver = crate::resolver::StructuralResolver::new(facts, kotlin_cache);
     let mut snapshot = extract::snapshot(facts, scope, source_snapshot, &resolver);
     let csharp = csharp::collect(facts, &source_snapshot.csharp, &mut snapshot);
-    let graphs = graph::analyze(&snapshot);
-    let mut effective = effective::analyze(facts, &snapshot, source_snapshot, &resolver);
+    let (graphs, mut effective) = rayon::join(
+        || graph::analyze(&snapshot),
+        || effective::analyze(facts, &snapshot, source_snapshot, &resolver),
+    );
     effective.extend(csharp);
     effective.sort_by(|a, b| a.unit.cmp(&b.unit));
     StructuralReport {

@@ -35,14 +35,27 @@ pub(crate) fn snapshot(
     source_snapshot: &crate::snapshot::Snapshot,
     resolver: &crate::resolver::StructuralResolver<'_>,
 ) -> StructureSnapshot {
+    use rayon::prelude::*;
     let symbols = symbol_targets(facts);
     let relationships = facts
-        .iter()
-        .flat_map(|fact| {
-            fact.contexts
+        .par_iter()
+        .flat_map_iter(|fact| {
+            let resolutions = relationship_capture::index_resolutions(fact);
+            let mut local = Vec::new();
+            for store in fact
+                .contexts
                 .iter()
                 .filter(|store| store.semantic.csharp.is_none())
-                .flat_map(|store| capture_relationships(facts, fact, store, &symbols))
+            {
+                local.extend(capture_relationships(
+                    facts,
+                    fact,
+                    store,
+                    &symbols,
+                    &resolutions,
+                ));
+            }
+            local
         })
         .collect();
     let mut result = StructureSnapshot {
