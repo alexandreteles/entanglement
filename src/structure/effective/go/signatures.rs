@@ -4,46 +4,58 @@ pub(super) fn method_signatures(
     facts: &[FileFacts],
     packages: &BTreeMap<(usize, usize), String>,
 ) -> BTreeMap<String, String> {
-    facts
-        .iter()
-        .enumerate()
-        .flat_map(|(file, fact)| {
-            fact.contexts.iter().flat_map(move |store| {
-                store.semantic.structure.iter().filter_map(move |record| {
-                    let package = packages.get(&(file, store.semantic.context_id))?;
-                    let signature = record.signature.as_ref()?;
-                    if signature.generic {
-                        return None;
-                    }
-                    let parameters = signature
-                        .parameters
-                        .iter()
-                        .map(|expression| {
-                            type_key(expression, fact, record, facts, &mut BTreeSet::new())
-                        })
-                        .collect::<Option<Vec<_>>>()?;
-                    let results = signature
-                        .results
-                        .iter()
-                        .map(|expression| {
-                            type_key(expression, fact, record, facts, &mut BTreeSet::new())
-                        })
-                        .collect::<Option<Vec<_>>>()?;
-                    Some((
-                        super::super::member_id(fact, store, record),
-                        format!(
-                            "{:?}",
-                            (
-                                parameters,
-                                results,
-                                signature.variadic,
-                                (!record.name.chars().next().is_some_and(char::is_uppercase))
-                                    .then_some(package)
-                            )
-                        ),
-                    ))
+    let declared_types: BTreeSet<&str> = extract::iter_records(facts)
+        .filter(|(_, _, _, record)| record.is_type)
+        .map(|(_, _, _, record)| record.name.as_str())
+        .collect();
+    extract::iter_records(facts)
+        .filter_map(|(file, fact, store, record)| {
+            let package = packages.get(&(file, store.semantic.context_id))?;
+            let signature = record.signature.as_ref()?;
+            if signature.generic {
+                return None;
+            }
+            let parameters = signature
+                .parameters
+                .iter()
+                .map(|expression| {
+                    type_key(
+                        expression,
+                        fact,
+                        record,
+                        facts,
+                        &declared_types,
+                        &mut BTreeSet::new(),
+                    )
                 })
-            })
+                .collect::<Option<Vec<_>>>()?;
+            let results = signature
+                .results
+                .iter()
+                .map(|expression| {
+                    type_key(
+                        expression,
+                        fact,
+                        record,
+                        facts,
+                        &declared_types,
+                        &mut BTreeSet::new(),
+                    )
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((
+                super::super::member_id(fact, store, record),
+                format!(
+                    "{:?}",
+                    (
+                        parameters,
+                        results,
+                        signature.variadic,
+                        (!record.name.chars().next().is_some_and(char::is_uppercase))
+                            .then_some(package)
+                    )
+                ),
+            ))
         })
         .collect()
 }
@@ -53,6 +65,7 @@ fn type_key(
     fact: &FileFacts,
     record: &extract::SyntaxDeclaration,
     facts: &[FileFacts],
+    declared_types: &BTreeSet<&str>,
     seen: &mut BTreeSet<String>,
 ) -> Option<String> {
     let resolved = fact.analysis.resolution.iter().find(|reference| {
@@ -64,7 +77,7 @@ fn type_key(
         resolved.filter(|reference| !matches!(reference.resolution, Resolution::Unresolved))
     {
         return match &reference.resolution {
-            Resolution::Exact(symbol) => named_type_key(symbol, facts, seen),
+            Resolution::Exact(symbol) => named_type_key(symbol, facts, declared_types, seen),
             Resolution::External => {
                 builtin(&expression.text).map(|builtin| format!("builtin:{builtin}"))
             }
@@ -72,12 +85,8 @@ fn type_key(
         };
     }
     if let Some(builtin) = builtin(&expression.text) {
-        let shadowed = facts
-            .iter()
-            .flat_map(|fact| &fact.contexts)
-            .flat_map(|store| &store.semantic.structure)
-            .any(|record| record.is_type && record.name == expression.text);
-        return (!shadowed).then(|| format!("builtin:{builtin}"));
+        return (!declared_types.contains(expression.text.as_str()))
+            .then(|| format!("builtin:{builtin}"));
     }
     if matches!(
         expression.form.as_str(),
@@ -96,7 +105,16 @@ fn type_key(
     let children = expression
         .children
         .iter()
-        .map(|child| type_key(child, fact, record, facts, &mut seen.clone()))
+        .map(|child| {
+            type_key(
+                child,
+                fact,
+                record,
+                facts,
+                declared_types,
+                &mut seen.clone(),
+            )
+        })
         .collect::<Option<Vec<_>>>()?;
     Some(format!("{}:{children:?}", expression.form))
 }
@@ -104,29 +122,26 @@ fn type_key(
 fn named_type_key(
     symbol: &crate::model::SymbolId,
     facts: &[FileFacts],
+    declared_types: &BTreeSet<&str>,
     seen: &mut BTreeSet<String>,
 ) -> Option<String> {
     let identity = format!("{}:{:?}:{}", symbol.file, symbol.module, symbol.name);
-    let target = facts
-        .iter()
-        .find(|fact| fact.analysis.path == symbol.file)?;
-    let alias = target
-        .contexts
-        .iter()
-        .flat_map(|store| &store.semantic.structure)
-        .find(|record| {
-            record.start <= symbol.start_byte
-                && symbol.start_byte < record.end
-                && record.name == symbol.name
-                && record.alias.is_some()
-        });
-    let Some(alias) = alias else {
+    let Some((target, _, alias)) =
+        extract::find_symbol_record(facts, symbol, |record| record.alias.is_some())
+    else {
         return Some(identity);
     };
     if !seen.insert(identity) {
         return None;
     }
-    type_key(alias.alias.as_ref()?, target, alias, facts, seen)
+    type_key(
+        alias.alias.as_ref()?,
+        target,
+        alias,
+        facts,
+        declared_types,
+        seen,
+    )
 }
 
 fn builtin(name: &str) -> Option<&str> {

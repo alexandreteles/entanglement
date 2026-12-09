@@ -1,5 +1,5 @@
-use super::EffectiveDeclaration;
-use crate::model::{FileFacts, Resolution, SemanticStore};
+use super::{Declaration, EffectiveDeclaration};
+use crate::model::{FileFacts, Resolution};
 use crate::structure::{
     extract,
     model::{CoverageStatus, RelationshipKind, ResolutionStatus, StructureSnapshot},
@@ -25,49 +25,28 @@ pub struct Satisfaction {
     pub members: Vec<String>,
 }
 
-struct TypeRecord<'a> {
-    file: usize,
-    fact: &'a FileFacts,
-    store: &'a SemanticStore,
-    record: &'a extract::SyntaxDeclaration,
+pub(super) fn go_record<'a>(
+    records: &'a BTreeMap<String, Declaration<'a>>,
+    unit: &str,
+) -> Option<&'a Declaration<'a>> {
+    records
+        .get(unit)
+        .filter(|record| record.store.semantic.structure_language.as_deref() == Some("source.go"))
 }
 
 /// Prove method-set satisfaction only with complete, resolved signatures.
 /// Generic substitutions and type-set constraints remain symbolic.
 pub(super) fn analyze(
     facts: &[FileFacts],
+    records: &BTreeMap<String, Declaration<'_>>,
     snapshot: &StructureSnapshot,
     resolver: &crate::resolver::StructuralResolver<'_>,
     declarations: &mut [EffectiveDeclaration],
 ) {
-    let records = facts
-        .iter()
-        .enumerate()
-        .flat_map(|(file, fact)| {
-            fact.contexts
-                .iter()
-                .filter(|store| store.semantic.structure_language.as_deref() == Some("source.go"))
-                .flat_map(move |store| {
-                    store
-                        .semantic
-                        .structure
-                        .iter()
-                        .filter(|record| record.is_type)
-                        .map(move |record| {
-                            (
-                                extract::type_id(fact, store, record),
-                                TypeRecord {
-                                    file,
-                                    fact,
-                                    store,
-                                    record,
-                                },
-                            )
-                        })
-                })
-        })
-        .collect::<BTreeMap<_, _>>();
-    if records.is_empty() {
+    if !records
+        .values()
+        .any(|record| record.store.semantic.structure_language.as_deref() == Some("source.go"))
+    {
         return;
     }
     let packages = resolver.go_contexts();
@@ -75,18 +54,20 @@ pub(super) fn analyze(
     let contracts = declarations
         .iter()
         .filter(|declaration| {
-            records.get(&declaration.unit).is_some_and(|record| {
+            go_record(records, &declaration.unit).is_some_and(|record| {
                 record.record.kind == "interface"
                     && packages.contains_key(&(record.file, record.store.semantic.context_id))
-            }) && eligible(declaration, &records, snapshot)
+            }) && eligible(declaration, records, snapshot)
         })
         .cloned()
         .collect::<Vec<_>>();
     for declaration in declarations
         .iter_mut()
-        .filter(|declaration| eligible(declaration, &records, snapshot))
+        .filter(|declaration| eligible(declaration, records, snapshot))
     {
-        let record = &records[&declaration.unit];
+        let Some(record) = go_record(records, &declaration.unit) else {
+            continue;
+        };
         if !packages.contains_key(&(record.file, record.store.semantic.context_id)) {
             continue;
         }

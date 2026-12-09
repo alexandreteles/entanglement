@@ -100,13 +100,53 @@ pub(crate) fn containing_type<'a>(
         .min_by_key(|record| record.end - record.start)
 }
 
-pub(crate) fn type_id(
+pub(crate) fn iter_records(
+    facts: &[FileFacts],
+) -> impl Iterator<Item = (usize, &FileFacts, &SemanticStore, &SyntaxDeclaration)> {
+    facts.iter().enumerate().flat_map(|(file, fact)| {
+        fact.contexts.iter().flat_map(move |store| {
+            store
+                .semantic
+                .structure
+                .iter()
+                .map(move |record| (file, fact, store, record))
+        })
+    })
+}
+
+pub(crate) fn find_symbol_record<'a>(
+    facts: &'a [FileFacts],
+    symbol: &SymbolId,
+    predicate: impl Fn(&SyntaxDeclaration) -> bool,
+) -> Option<(&'a FileFacts, &'a SemanticStore, &'a SyntaxDeclaration)> {
+    let fact = facts
+        .iter()
+        .find(|fact| fact.analysis.path == symbol.file)?;
+    fact.contexts
+        .iter()
+        .flat_map(|store| {
+            store
+                .semantic
+                .structure
+                .iter()
+                .filter(|record| {
+                    record.start <= symbol.start_byte
+                        && symbol.start_byte < record.end
+                        && record.name == symbol.name
+                        && predicate(record)
+                })
+                .map(move |record| (fact, store, record))
+        })
+        .min_by_key(|(_, _, record)| record.end - record.start)
+}
+
+pub(crate) fn record_id(
     fact: &FileFacts,
     store: &SemanticStore,
     record: &SyntaxDeclaration,
 ) -> String {
     format!(
-        "type:{}#{}:{}",
+        "{}#{}:{}",
         fact.analysis.path,
         store
             .semantic
@@ -115,6 +155,14 @@ pub(crate) fn type_id(
             .unwrap_or("unknown"),
         qualified(record)
     )
+}
+
+pub(crate) fn type_id(
+    fact: &FileFacts,
+    store: &SemanticStore,
+    record: &SyntaxDeclaration,
+) -> String {
+    format!("type:{}", record_id(fact, store, record))
 }
 
 pub(crate) fn qualified(record: &SyntaxDeclaration) -> String {

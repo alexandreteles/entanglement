@@ -60,10 +60,11 @@ pub struct EffectiveDeclaration {
     pub satisfies: Vec<go::Satisfaction>,
 }
 
-struct Declaration<'a> {
-    fact: &'a FileFacts,
-    store: &'a SemanticStore,
-    record: &'a SyntaxDeclaration,
+pub(super) struct Declaration<'a> {
+    pub(super) file: usize,
+    pub(super) fact: &'a FileFacts,
+    pub(super) store: &'a SemanticStore,
+    pub(super) record: &'a SyntaxDeclaration,
 }
 
 struct Analysis<'a> {
@@ -85,26 +86,18 @@ pub(crate) fn analyze(
     source_snapshot: &crate::snapshot::Snapshot,
     resolver: &crate::resolver::StructuralResolver<'_>,
 ) -> Vec<EffectiveDeclaration> {
-    let records: Vec<_> = facts
-        .iter()
-        .flat_map(|fact| {
-            fact.contexts.iter().flat_map(move |store| {
-                store
-                    .semantic
-                    .structure
-                    .iter()
-                    .filter(|record| record.is_type)
-                    .map(move |record| {
-                        (
-                            extract::type_id(fact, store, record),
-                            Declaration {
-                                fact,
-                                store,
-                                record,
-                            },
-                        )
-                    })
-            })
+    let records: Vec<_> = extract::iter_records(facts)
+        .filter(|(_, _, _, record)| record.is_type)
+        .map(|(file, fact, store, record)| {
+            (
+                extract::type_id(fact, store, record),
+                Declaration {
+                    file,
+                    fact,
+                    store,
+                    record,
+                },
+            )
         })
         .collect();
     let mut identities = BTreeSet::new();
@@ -142,6 +135,12 @@ pub(crate) fn analyze(
         .iter()
         .map(|(unit, declaration)| analysis.declaration(unit, declaration))
         .collect::<Vec<_>>();
-    go::analyze(facts, snapshot, resolver, &mut declarations);
+    go::analyze(
+        facts,
+        &analysis.declarations,
+        snapshot,
+        resolver,
+        &mut declarations,
+    );
     declarations
 }

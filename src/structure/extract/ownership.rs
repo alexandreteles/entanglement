@@ -1,5 +1,5 @@
 use super::super::model::RelationshipKind;
-use super::{containing_type, type_id};
+use super::{containing_type, find_symbol_record, type_id};
 use crate::model::{FileFacts, Resolution, SemanticStore};
 
 /// Return the declaration that owns the source position.
@@ -35,22 +35,8 @@ pub(crate) fn type_owner(
             let Resolution::Exact(symbol) = &reference.resolution else {
                 return None;
             };
-            let target_fact = facts
-                .iter()
-                .find(|fact| fact.analysis.path == symbol.file)?;
-            target_fact.contexts.iter().find_map(|target_store| {
-                let record = target_store
-                    .semantic
-                    .structure
-                    .iter()
-                    .filter(|record| {
-                        record.is_type
-                            && record.name == symbol.name
-                            && record.start <= symbol.start_byte
-                            && symbol.start_byte < record.end
-                    })
-                    .min_by_key(|record| record.end - record.start)?;
-                Some(type_id(target_fact, target_store, record))
-            })
+            let (target_fact, target_store, record) =
+                find_symbol_record(facts, symbol, |record| record.is_type)?;
+            Some(type_id(target_fact, target_store, record))
         })
 }
