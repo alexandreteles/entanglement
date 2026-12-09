@@ -109,15 +109,17 @@ fn is_comment(kind: &str) -> bool {
 
 fn all_nodes(root: Node<'_>) -> Vec<Node<'_>> {
     let mut nodes = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        nodes.push(node);
-        pending.extend(
-            (0..node.child_count())
-                .rev()
-                .filter_map(|index| node.child(index)),
-        );
+    let mut cursor = root.walk();
+    loop {
+        nodes.push(cursor.node());
+        if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                nodes.sort_by_key(|node| (node.start_byte(), node.end_byte()));
+                return nodes;
+            }
+        }
     }
-    nodes.sort_by_key(|node| (node.start_byte(), node.end_byte()));
-    nodes
 }

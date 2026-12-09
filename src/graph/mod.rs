@@ -10,7 +10,9 @@ pub(crate) use facts::{
     PhpNamespace, PhpReference, PhpReferenceKind, PhpSymbolKind, PhpTraitAdaptation, PhpTraitUse,
     ReceiverScope, SemanticContext, SemanticFacts, SemanticVisibility,
 };
-pub(crate) use program::{FileFactsView, ProgramGraph, ProgramSymbol, ProgramSymbolId};
+#[cfg(test)]
+pub(crate) use program::ProgramSymbolId;
+pub(crate) use program::{FileFactsView, ProgramGraph, ProgramSymbol};
 
 /// One proven execution relation between reported callable scopes.
 ///

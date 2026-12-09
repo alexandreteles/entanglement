@@ -16,6 +16,7 @@ pub(super) fn capture(
     contexts: &[ContextParameters<'_>],
 ) -> Vec<HalsteadToken> {
     let mut tokens = Vec::new();
+    let line_starts: Vec<usize> = memchr::memchr_iter(b'\n', source).collect();
     let context_names = contexts
         .iter()
         .flat_map(|context| context.parameters.iter())
@@ -23,6 +24,7 @@ pub(super) fn capture(
         .map(str::to_owned)
         .collect::<HashSet<_>>();
     let mut pending = vec![root];
+    let mut children = Vec::new();
     while let Some(node) = pending.pop() {
         let kind = node.kind();
         if node.is_missing() || is_comment(kind) {
@@ -38,12 +40,21 @@ pub(super) fn capture(
                 node.byte_range(),
                 "<string>".to_owned(),
                 HalsteadTokenKind::Operand,
-                source,
+                source.len(),
+                &line_starts,
             );
             continue;
         }
         if kind == "string_literal" {
-            capture_string(node, source, &mut tokens, &context_names, &mut pending);
+            capture_string(
+                node,
+                source,
+                &line_starts,
+                &mut tokens,
+                &context_names,
+                &mut pending,
+                &mut children,
+            );
             continue;
         }
         if is_atomic_operand(kind) {
@@ -52,21 +63,28 @@ pub(super) fn capture(
                 node.byte_range(),
                 node_text(node, source),
                 HalsteadTokenKind::Operand,
-                source,
+                source.len(),
+                &line_starts,
             );
             continue;
         }
         if node.child_count() == 0 {
             let text = node_text(node, source);
             let (text, token_kind) = normalize_leaf(node, &text, &context_names, contexts);
-            push(&mut tokens, node.byte_range(), text, token_kind, source);
+            push(
+                &mut tokens,
+                node.byte_range(),
+                text,
+                token_kind,
+                source.len(),
+                &line_starts,
+            );
             continue;
         }
-        pending.extend(
-            (0..node.child_count())
-                .rev()
-                .filter_map(|index| node.child(index)),
-        );
+        let mut cursor = node.walk();
+        children.clear();
+        children.extend(node.children(&mut cursor));
+        pending.extend(children.drain(..).rev());
     }
 
     tokens.sort_by_key(|token| (token.start_byte, token.end_byte));
@@ -76,16 +94,18 @@ pub(super) fn capture(
 fn capture_string<'tree>(
     node: Node<'tree>,
     source: &[u8],
+    line_starts: &[usize],
     tokens: &mut Vec<HalsteadToken>,
     context_names: &HashSet<String>,
     pending: &mut Vec<Node<'tree>>,
+    children: &mut Vec<Node<'tree>>,
 ) {
     let mut had_string_content = false;
     let mut had_interpolation = false;
-    for child in (0..node.child_count())
-        .rev()
-        .filter_map(|index| node.child(index))
-    {
+    let mut cursor = node.walk();
+    children.clear();
+    children.extend(node.children(&mut cursor));
+    for child in children.drain(..).rev() {
         match child.kind() {
             "string_content" => {
                 had_string_content = true;
@@ -94,7 +114,8 @@ fn capture_string<'tree>(
                     child.byte_range(),
                     "<string>".to_owned(),
                     HalsteadTokenKind::Operand,
-                    source,
+                    source.len(),
+                    line_starts,
                 );
             }
             "interpolated_expression" => {
@@ -105,7 +126,14 @@ fn capture_string<'tree>(
                 had_interpolation = true;
                 let (text, kind) =
                     normalize_leaf(child, &node_text(child, source), context_names, &[]);
-                push(tokens, child.byte_range(), text, kind, source);
+                push(
+                    tokens,
+                    child.byte_range(),
+                    text,
+                    kind,
+                    source.len(),
+                    line_starts,
+                );
             }
             "interpolation_expression_start"
             | "interpolation_expression_end"
@@ -114,7 +142,8 @@ fn capture_string<'tree>(
                 child.byte_range(),
                 node_text(child, source),
                 HalsteadTokenKind::Operator,
-                source,
+                source.len(),
+                line_starts,
             ),
             _ => {}
         }
@@ -125,7 +154,8 @@ fn capture_string<'tree>(
             node.byte_range(),
             "<string>".to_owned(),
             HalsteadTokenKind::Operand,
-            source,
+            source.len(),
+            line_starts,
         );
     }
 }
@@ -177,10 +207,53 @@ fn normalize_leaf(
 
 /// Keep context-prefix token classes compatible with the former source scan.
 fn normalize_context_leaf(raw: &str, parameter_name: bool) -> (String, HalsteadTokenKind) {
-    const KEYWORDS: &str = "context in out suspend dynamic where this super fun val var constructor
-        class interface object enum annotation value data final open abstract sealed public private
-        protected internal expect actual external override lateinit const inline noinline crossinline
-        operator infix tailrec reified companion inner get set";
+    let is_keyword = matches!(
+        raw,
+        "context"
+            | "in"
+            | "out"
+            | "suspend"
+            | "dynamic"
+            | "where"
+            | "this"
+            | "super"
+            | "fun"
+            | "val"
+            | "var"
+            | "constructor"
+            | "class"
+            | "interface"
+            | "object"
+            | "enum"
+            | "annotation"
+            | "value"
+            | "data"
+            | "final"
+            | "open"
+            | "abstract"
+            | "sealed"
+            | "public"
+            | "private"
+            | "protected"
+            | "internal"
+            | "expect"
+            | "actual"
+            | "external"
+            | "override"
+            | "lateinit"
+            | "const"
+            | "inline"
+            | "noinline"
+            | "crossinline"
+            | "operator"
+            | "infix"
+            | "tailrec"
+            | "reified"
+            | "companion"
+            | "inner"
+            | "get"
+            | "set"
+    );
     let identifier = raw
         .as_bytes()
         .first()
@@ -188,10 +261,7 @@ fn normalize_context_leaf(raw: &str, parameter_name: bool) -> (String, HalsteadT
     let operand = parameter_name
         || raw.starts_with('`')
         || raw.as_bytes().first().is_some_and(u8::is_ascii_digit)
-        || (identifier
-            && !KEYWORDS
-                .split_ascii_whitespace()
-                .any(|keyword| keyword == raw));
+        || (identifier && !is_keyword);
     (
         normalize_identifier(raw),
         if operand {
@@ -229,16 +299,13 @@ fn push(
     range: std::ops::Range<usize>,
     token: String,
     kind: HalsteadTokenKind,
-    source: &[u8],
+    source_len: usize,
+    line_starts: &[usize],
 ) {
-    if token.is_empty() || range.start >= range.end || range.end > source.len() {
+    if token.is_empty() || range.start >= range.end || range.end > source_len {
         return;
     }
-    let line = source[..range.start]
-        .iter()
-        .filter(|byte| **byte == b'\n')
-        .count()
-        + 1;
+    let line = line_starts.partition_point(|&offset| offset < range.start) + 1;
     tokens.push(HalsteadToken {
         kind,
         token,

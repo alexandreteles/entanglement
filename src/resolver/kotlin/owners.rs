@@ -9,12 +9,14 @@ impl<'a> Index<'a> {
         &'b self,
         owner: &Candidate<'_>,
     ) -> impl Iterator<Item = &'b Candidate<'a>> + 'b {
-        let file = owner.file;
         let context_id = owner.context_id;
         let path = extended_owner(owner.owner, &owner.name);
-        self.candidates.iter().filter(move |candidate| {
-            candidate.file == file && candidate.context_id == context_id && candidate.owner == path
-        })
+        self.by_file
+            .get(owner.file)
+            .into_iter()
+            .flatten()
+            .map(|&index| &self.candidates[index])
+            .filter(move |candidate| candidate.context_id == context_id && candidate.owner == path)
     }
 
     /// Select the smallest declaration range that contains the position.
@@ -28,9 +30,11 @@ impl<'a> Index<'a> {
         position: usize,
         kinds: &[DeclarationKind],
     ) -> Option<&Candidate<'a>> {
-        self.candidates
-            .iter()
-            .filter(|candidate| candidate.file == file)
+        self.by_file
+            .get(file)
+            .into_iter()
+            .flatten()
+            .map(|&index| &self.candidates[index])
             .filter(|candidate| {
                 candidate
                     .declaration

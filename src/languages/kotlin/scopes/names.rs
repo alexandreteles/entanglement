@@ -139,10 +139,6 @@ pub(super) fn scope(name: String, start: usize, end: usize, source: &[u8]) -> Fu
     FunctionScope {
         name,
         range: start..end,
-        line: source[..start.min(source.len())]
-            .iter()
-            .filter(|byte| **byte == b'\n')
-            .count()
-            + 1,
+        line: memchr::memchr_iter(b'\n', &source[..start.min(source.len())]).count() + 1,
     }
 }

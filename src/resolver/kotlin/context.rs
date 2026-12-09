@@ -63,12 +63,16 @@ impl<'a> Index<'a> {
                         })
                 });
         }
-        let (candidates, by_name) = indexed_candidates(&sources, graph);
+        let (candidates, by_name, by_file, companions_by_owner, member_names_by_owner) =
+            indexed_candidates(&sources, graph);
         Self {
             graph,
             sources,
             candidates,
             by_name,
+            by_file,
+            companions_by_owner,
+            member_names_by_owner,
             visible_modules,
             source_edges,
             argument_evidence: RefCell::default(),
@@ -111,26 +115,61 @@ fn source_set_edges(
     edges
 }
 
+type IndexedCandidates<'a> = (
+    Vec<Candidate<'a>>,
+    HashMap<String, Vec<usize>>,
+    Vec<Vec<usize>>,
+    HashMap<OwnerKey<'a>, Vec<usize>>,
+    HashMap<OwnerKey<'a>, BTreeSet<&'a str>>,
+);
+
 fn indexed_candidates<'a>(
     sources: &[SourceContext],
     graph: &'a ProgramGraph<'a>,
-) -> (Vec<Candidate<'a>>, HashMap<String, Vec<usize>>) {
+) -> IndexedCandidates<'a> {
+    let file_count = sources.len().min(graph.file_count());
     let mut candidates = Vec::new();
     let mut by_name = HashMap::<String, Vec<usize>>::new();
-    for file in 0..sources.len().min(graph.file_count()) {
+    let mut by_file = vec![Vec::new(); sources.len()];
+    let mut companions_by_owner = HashMap::<OwnerKey<'a>, Vec<usize>>::new();
+    let mut member_names_by_owner = HashMap::<OwnerKey<'a>, BTreeSet<&'a str>>::new();
+    for (file, file_candidates) in by_file.iter_mut().enumerate().take(file_count) {
         for symbol in graph.symbols_for_file(file) {
             let Some(candidate) = candidate_for_symbol(candidates.len(), file, symbol, graph)
             else {
                 continue;
             };
+            let index = candidate.candidate_index;
             by_name
                 .entry(candidate.name.clone())
                 .or_default()
-                .push(candidate.candidate_index);
+                .push(index);
+            file_candidates.push(index);
+            if !candidate.owner.is_empty() {
+                member_names_by_owner
+                    .entry((candidate.package, candidate.owner))
+                    .or_default()
+                    .insert(candidate.definition.name.as_str());
+            }
+            if candidate
+                .declaration
+                .is_some_and(|item| item.kind == DeclarationKind::CompanionObject)
+            {
+                companions_by_owner
+                    .entry((candidate.package, candidate.owner))
+                    .or_default()
+                    .push(index);
+            }
             candidates.push(candidate);
         }
     }
-    (candidates, by_name)
+    (
+        candidates,
+        by_name,
+        by_file,
+        companions_by_owner,
+        member_names_by_owner,
+    )
 }
 
 fn candidate_for_symbol<'a>(
@@ -149,14 +188,15 @@ fn candidate_for_symbol<'a>(
             context.package.as_slice()
         });
     let declaration = definition.declaration.as_deref();
+    let is_local = graph.is_local_definition(file, definition);
     Some(Candidate {
         candidate_index,
-        graph_id: symbol.id,
         symbol: &symbol.semantic_id,
         file,
         definition,
         package,
         owner: declaration.map_or(&[][..], |declaration| declaration.owner.as_slice()),
         declaration,
+        is_local,
     })
 }
