@@ -40,6 +40,7 @@ fn keep_field(key: &str, selected: &str) -> bool {
         | "removed_cognitive_contributions" => selected == "cogc",
         "halstead" => selected == "halstead",
         "structure" => selected == "structure",
+        "resolution" => selected == "cogc" || selected == "structure",
         "maintainability_index" | "maintainability_index_bands" => selected == "mi",
         _ => true,
     }

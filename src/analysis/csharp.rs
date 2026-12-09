@@ -68,6 +68,7 @@ pub(super) fn prepare(
         let options = crate::languages::CaptureOptions {
             tokens: selection.needs_halstead(),
             structure: selection.includes(crate::metrics::selection::Metric::Structure),
+            semantic: selection.needs_resolution(),
         };
         let original =
             worker

@@ -74,7 +74,9 @@ fn result(
     crate::analysis::prepare(&mut files, &facts, selection, &mut snapshot)?;
     facts.extend(files.into_iter().map(|file| file.facts));
     facts.sort_by(|left, right| left.path.cmp(&right.path));
-    crate::resolver::resolve_with_snapshot(&mut facts, selection, &snapshot);
+    if selection.needs_resolution() {
+        crate::resolver::resolve_with_snapshot(&mut facts, selection, &snapshot);
+    }
     let structure = selection
         .includes(crate::metrics::selection::Metric::Structure)
         .then(|| crate::structure::analyze(&facts, scope, &snapshot));

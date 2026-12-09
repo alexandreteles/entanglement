@@ -98,6 +98,7 @@ impl CapturedTree {
 pub(crate) struct CaptureOptions {
     pub tokens: bool,
     pub structure: bool,
+    pub semantic: bool,
 }
 
 pub(crate) trait LanguageHandler: Send + Sync {

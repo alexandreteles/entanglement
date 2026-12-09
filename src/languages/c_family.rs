@@ -89,12 +89,12 @@ impl LanguageHandler for Analyzer {
                     .iter()
                     .any(|range| range.start <= event.start_byte && event.end_byte <= range.end)
         });
-        let mut captured = CapturedTree::from(captured).with_semantics(semantic::capture(
-            tree,
-            source,
-            self.cpp,
-            options.structure,
-        ));
+        let semantic = if options.semantic || options.structure {
+            semantic::capture(tree, source, self.cpp, options.structure)
+        } else {
+            super::SemanticStore::default()
+        };
+        let mut captured = CapturedTree::from(captured).with_semantics(semantic);
         let ranges = tree
             .included_ranges()
             .into_iter()

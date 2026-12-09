@@ -32,7 +32,9 @@ struct Analyzer(QueryAnalyzer);
 impl LanguageHandler for Analyzer {
     fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let mut captured: CapturedTree = self.0.capture(tree, source, options.tokens).into();
-        facts::capture(tree.root_node(), source, &mut captured);
+        if options.semantic {
+            facts::capture(tree.root_node(), source, &mut captured);
+        }
         Ok(captured)
     }
 }

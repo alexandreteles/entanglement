@@ -62,18 +62,25 @@ fn selection_tracks_direct_metrics_and_dependencies() {
     assert!(!nloc.includes(Metric::Cc));
     assert!(!nloc.needs_cc());
     assert!(!nloc.needs_halstead());
+    assert!(!nloc.needs_resolution());
 
     let derived = Selection::new(&[Metric::Density, Metric::Mi]);
     assert!(derived.needs_cc());
     assert!(derived.needs_halstead());
     assert!(derived.needs_density());
     assert!(derived.needs_mi());
+    assert!(!derived.needs_resolution());
     assert!(!derived.includes(Metric::Cc));
     assert!(!derived.includes(Metric::Halstead));
+
+    assert!(Selection::new(&[Metric::Cogc]).needs_resolution());
+    assert!(Selection::new(&[Metric::Structure]).needs_resolution());
+    assert!(!Selection::new(&[Metric::Cc, Metric::Halstead]).needs_resolution());
 
     let all = Selection::new(&[Metric::All]);
     assert!(all.includes(Metric::All));
     assert!(all.needs_cognitive());
+    assert!(all.needs_resolution());
     assert!(!all.includes_halstead_tokens());
     assert!(all.with_halstead_tokens(true).includes_halstead_tokens());
     assert!(!nloc.with_halstead_tokens(true).includes_halstead_tokens());

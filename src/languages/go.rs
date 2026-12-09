@@ -31,6 +31,13 @@ struct Analyzer {
 
 impl LanguageHandler for Analyzer {
     fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
+        if !options.semantic {
+            return Ok(CapturedTree::from(self.query.capture(
+                tree,
+                source,
+                options.tokens,
+            )));
+        }
         let mut semantic = facts::CaptureFacts::new(tree.root_node().byte_range());
         let shared =
             self.query

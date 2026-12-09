@@ -189,14 +189,14 @@ fn razor_project_items_control_component_ownership_in_a_candidate() {
         &root.join("Code.cs"),
         "namespace Demo; public partial class Card { int Extra() => 1; }",
     );
-    let before = report(&run("repo", root, None, Some("cc")));
+    let before = report(&run("repo", root, None, Some("cogc")));
     assert_ne!(
         references_to(file(&before, "Card.razor"), "Extra")[0]["resolution"]["status"],
         "exact"
     );
     let diff = root.join("content.diff");
     write(&diff, patch("Demo.csproj", Some(project), Some(included)));
-    let after = report(&run("candidate", root, Some(&diff), Some("cc")));
+    let after = report(&run("candidate", root, Some(&diff), Some("cogc")));
     assert_eq!(
         references_to(file(&after, "Card.razor"), "Extra")[0]["resolution"]["status"],
         "exact"

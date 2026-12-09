@@ -126,6 +126,11 @@ impl Selection {
     pub const fn needs_mi(self) -> bool {
         self.mi
     }
+
+    /// Return whether reference resolution and semantic capture are needed.
+    pub const fn needs_resolution(self) -> bool {
+        self.cogc || self.structure
+    }
 }
 
 impl Default for Selection {

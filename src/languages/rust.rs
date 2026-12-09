@@ -104,6 +104,13 @@ struct CaptureFacts<'a> {
 
 impl LanguageHandler for Analyzer {
     fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
+        if !options.semantic {
+            let mut common = self.query.capture(tree, source, false);
+            if options.tokens {
+                common.tokens = super::rust_tokens::capture(tree.root_node(), source);
+            }
+            return Ok(CapturedTree::from(common));
+        }
         let mut facts = CaptureFacts {
             source,
             ..Default::default()

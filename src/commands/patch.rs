@@ -71,7 +71,9 @@ pub(super) fn analyze(
     };
     analysis::prepare(&mut parsed, &[], prepare_selection, &mut before_snapshot)?;
     let mut before: Vec<_> = parsed.iter().map(|file| file.facts.clone()).collect();
-    resolver::resolve_with_snapshot(&mut before, selection, &before_snapshot);
+    if selection.needs_resolution() {
+        resolver::resolve_with_snapshot(&mut before, selection, &before_snapshot);
+    }
     let before_structure = selection
         .includes(Metric::Structure)
         .then(|| crate::structure::analyze(&before, scope, &before_snapshot));
@@ -99,7 +101,9 @@ pub(super) fn analyze(
     )?;
     let mut after: Vec<_> = parsed.into_iter().map(|file| file.facts).collect();
     after.sort_by(|left, right| left.path.cmp(&right.path));
-    resolver::resolve_with_snapshot(&mut after, selection, &after_snapshot);
+    if selection.needs_resolution() {
+        resolver::resolve_with_snapshot(&mut after, selection, &after_snapshot);
+    }
     let structure = before_structure.map(|before| {
         let mut report = crate::structure::analyze(&after, scope, &after_snapshot);
         report.state.snapshot.removed_paths = changes

@@ -71,7 +71,9 @@ pub(crate) fn prepare(
             )?;
         }
         super::c_family_metrics::recover(file, &snapshot.c_project, &mut worker)?;
-        super::c_family_views::collect(file, &mut snapshot.c_project, &mut worker)?;
+        if selection.needs_resolution() {
+            super::c_family_views::collect(file, &mut snapshot.c_project, &mut worker)?;
+        }
         if crate::languages::c_family::project::header(&file.facts.path) {
             file.facts.analysis.language_selection = Some(reason);
         }
