@@ -32,19 +32,40 @@ pub(super) fn resolve(
     snapshot: &Snapshot,
     graph: &ProgramGraph<'_>,
 ) -> Vec<Option<Vec<ReferenceAnalysis>>> {
+    if !facts.iter().any(is_go) {
+        return vec![None; facts.len()];
+    }
     let index = Index::new(snapshot, graph);
     facts
         .par_iter()
         .enumerate()
         .map(|(file_index, fact)| {
             is_go(fact).then(|| {
+                let mut file_contexts = BTreeMap::<usize, Vec<Context>>::new();
                 fact.references()
                     .map(|reference| {
-                        analysis(
-                            reference,
-                            index.resolve_reference(file_index, fact, reference, graph),
-                            None,
-                        )
+                        let resolved = if let Some(name) = reference.path.first() {
+                            if contexts::is_local(graph, file_index, reference, name) {
+                                Resolution::Unresolved
+                            } else {
+                                let contexts = file_contexts
+                                    .entry(reference.context_id)
+                                    .or_insert_with(|| {
+                                        contexts::for_reference(
+                                            fact,
+                                            graph,
+                                            file_index,
+                                            reference.context_id,
+                                        )
+                                    });
+                                members::agree(contexts.iter().map(|context| {
+                                    index.resolve_in_context(fact, reference, context, name)
+                                }))
+                            }
+                        } else {
+                            Resolution::Unresolved
+                        };
+                        analysis(reference, resolved, None)
                     })
                     .collect()
             })
@@ -54,12 +75,22 @@ pub(super) fn resolve(
 
 struct Index {
     packages: BTreeMap<PackageKey, Package>,
+    production_by_dir: BTreeMap<PathBuf, Vec<PackageKey>>,
     modules: BTreeMap<PathBuf, ModuleState>,
 }
 
 impl Index {
     fn new(snapshot: &Snapshot, graph: &ProgramGraph<'_>) -> Self {
         let packages = members::index(graph);
+        let mut production_by_dir = BTreeMap::<PathBuf, Vec<PackageKey>>::new();
+        for (key, package) in &packages {
+            if key.injection.is_none() && package.production {
+                production_by_dir
+                    .entry(key.directory.clone())
+                    .or_default()
+                    .push(key.clone());
+            }
+        }
         let modules = packages
             .keys()
             .map(|key| {
@@ -69,27 +100,11 @@ impl Index {
                 )
             })
             .collect();
-        Self { packages, modules }
-    }
-
-    fn resolve_reference(
-        &self,
-        file_index: usize,
-        fact: &FileFactsView<'_>,
-        reference: &Reference,
-        graph: &ProgramGraph<'_>,
-    ) -> Resolution {
-        let Some(name) = reference.path.first() else {
-            return Resolution::Unresolved;
-        };
-        if contexts::is_local(graph, file_index, reference, name) {
-            return Resolution::Unresolved;
+        Self {
+            packages,
+            production_by_dir,
+            modules,
         }
-        members::agree(
-            contexts::for_reference(fact, graph, file_index, reference.context_id)
-                .iter()
-                .map(|context| self.resolve_in_context(fact, reference, context, name)),
-        )
     }
 
     fn resolve_in_context(

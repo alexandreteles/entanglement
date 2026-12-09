@@ -152,13 +152,14 @@ fn local_top_module(
         let root = request.ancestors().nth(module.components().count());
         let Some(root) = root else { return false };
         let top_path = root.join(top.as_os_str());
-        !resolve_requests(index, [top_path.clone()], rules)
+        let normalized_top = normalize(&top_path);
+        !resolve_requests(index, [top_path], rules)
             .iter()
             .all(|target| matches!(target, Target::Unresolved))
             || index
                 .by_path
                 .keys()
-                .any(|candidate| candidate.starts_with(normalize(&top_path)))
+                .any(|candidate| candidate.starts_with(&normalized_top))
     })
 }
 

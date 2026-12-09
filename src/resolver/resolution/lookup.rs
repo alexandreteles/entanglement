@@ -11,12 +11,15 @@ impl Index {
         name: &str,
     ) -> Vec<Target> {
         let mut choices = self.symbol_choices(file, access_module, position, module, name);
-        let import_choices = self
+        let start = self
             .imports
+            .partition_point(|import| (&import.module, import.name.as_str()) < (module, name));
+        let import_choices = self.imports[start..]
             .iter()
             .enumerate()
-            .filter(|(_, import)| import.module == *module && import.name == name)
-            .filter_map(|(index, import)| {
+            .take_while(|(_, import)| import.module == *module && import.name == name)
+            .filter_map(|(offset, import)| {
+                let index = start + offset;
                 import_rank(file, access_module, position, import).map(|rank| (index, rank))
             })
             .flat_map(|(index, rank)| {

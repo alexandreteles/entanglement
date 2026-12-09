@@ -45,6 +45,7 @@ impl<'a> ProgramGraph<'a> {
                 symbols_by_file: vec![Vec::new(); facts.len()],
                 symbols_by_name: (0..facts.len()).map(|_| HashMap::new()).collect(),
                 symbol_by_semantic_id: HashMap::new(),
+                symbol_by_location: HashMap::new(),
                 callable_scopes: (0..facts.len()).map(|_| HashSet::new()).collect(),
                 reported_scopes: (0..facts.len())
                     .map(|_| std::collections::BTreeSet::new())
@@ -124,9 +125,13 @@ impl<'a> ProgramGraph<'a> {
                 definition,
                 scope,
             });
+            self.symbol_by_location
+                .entry((fact.analysis.path.as_str(), definition.start_byte))
+                .or_default()
+                .push(symbol_index);
             self.symbols_by_file[file_index].push(symbol_index);
             self.symbols_by_name[file_index]
-                .entry(definition.name.clone())
+                .entry(definition.name.as_str())
                 .or_default()
                 .push(symbol_index);
             let callable = matches!(
