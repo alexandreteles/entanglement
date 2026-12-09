@@ -21,9 +21,7 @@ pub(super) fn add_component_surface(root: Node<'_>, captured: &mut CapturedTree)
         scope_start: range.start,
         scope_end: range.end,
         is_public: true,
-        inline_module: false,
-        external_module: false,
-        context_id: 0,
+        ..Default::default()
     });
     captured.facts.exports.push(Export {
         source: None,

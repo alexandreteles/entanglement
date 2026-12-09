@@ -129,7 +129,6 @@ fn component_reference(node: Node<'_>, source: &[u8], root: &Range<usize>) -> Re
         scope_end: scope.end,
         call_owner: Some(owner),
         execution_owner: Some(owner),
-        access: None,
-        context_id: 0,
+        ..Default::default()
     }
 }

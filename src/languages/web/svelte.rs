@@ -142,10 +142,7 @@ impl Extras {
             end_byte: block.end_byte(),
             scope_start: scope.start,
             scope_end: scope.end,
-            is_public: false,
-            inline_module: false,
-            external_module: false,
-            context_id: 0,
+            ..Default::default()
         });
     }
 }
@@ -220,8 +217,7 @@ fn component_reference(node: Node<'_>, source: &[u8], root: &Range<usize>) -> Re
         scope_end: root.end,
         call_owner: Some(root.start),
         execution_owner: Some(root.start),
-        access: None,
-        context_id: 0,
+        ..Default::default()
     }
 }
 

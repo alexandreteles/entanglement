@@ -117,9 +117,7 @@ impl CaptureFacts {
             end_byte: node.end_byte(),
             scope_start: self.root.start,
             scope_end: self.root.end,
-            inline_module: false,
-            external_module: false,
-            context_id: 0,
+            ..Default::default()
         });
     }
 
@@ -156,8 +154,7 @@ impl CaptureFacts {
                 .filter(|_| kind == ReferenceKind::Call)
                 .map(|function| function.start_byte()),
             execution_owner: function.map(|function| function.start_byte()),
-            access: None,
-            context_id: 0,
+            ..Default::default()
         }
     }
 }

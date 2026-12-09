@@ -10,6 +10,23 @@ mod php;
 pub(crate) use php::*;
 
 #[derive(Clone, Debug, Default)]
+pub(crate) struct CFamilySymbol {
+    pub parameters: Option<Vec<String>>,
+    pub qualifiers: String,
+    pub minimum: usize,
+    pub variadic: bool,
+    pub body: bool,
+    pub internal: bool,
+    pub c_linkage: bool,
+    pub dynamic: bool,
+    pub member: bool,
+    pub instance_field: bool,
+    pub enum_qualifier: Option<String>,
+    pub exported: bool,
+    pub result: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub(crate) struct SemanticFacts {
     pub csharp: Option<Box<crate::languages::csharp::facts::Data>>,
     pub c_family: Option<Box<crate::languages::c_family::semantic::Data>>,

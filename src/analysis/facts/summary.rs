@@ -32,8 +32,6 @@ pub(in crate::analysis) fn summary(
     semantic.resolution_family = Some(choice.resolution_family);
     semantic.file_module_rules = choice.file_module_rules;
     if let Some(php) = &mut semantic.php {
-        php.references
-            .retain(|item| !contains_point(&excluded, item.start_byte));
         php.imports
             .retain(|item| !inside_any(item.range.start_byte..item.range.end_byte, &excluded));
         php.traits

@@ -184,10 +184,8 @@ pub(super) fn structural_members(
                 end_byte: candidate.end_byte,
                 scope_start: candidate.scope_start,
                 scope_end: candidate.scope_end,
-                call_owner: None,
-                execution_owner: None,
-                access: None,
                 context_id: candidate.context_id,
+                ..Default::default()
             };
             names
                 .iter()

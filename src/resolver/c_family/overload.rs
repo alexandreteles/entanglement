@@ -170,7 +170,6 @@ pub(super) fn receiver_const(
     store: &SemanticStore,
     reference: &Reference,
     call: Option<&Invocation>,
-    data: &Data,
 ) -> Option<bool> {
     if let Some(name) = call?.receiver.as_deref()
         && name != "this"
@@ -185,7 +184,7 @@ pub(super) fn receiver_const(
         .definitions
         .iter()
         .find(|def| def.start_byte == owner)
-        .and_then(|def| data.symbols.get(&(owner, def.name.clone())))
+        .and_then(|def| def.c_family.as_deref())
         .map(|symbol| {
             symbol
                 .qualifiers

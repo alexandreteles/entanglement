@@ -53,9 +53,7 @@ fn add_named_definition(
         scope_start: scope.start,
         scope_end: scope.end,
         is_public: module_level,
-        inline_module: false,
-        external_module: false,
-        context_id: 0,
+        ..Default::default()
     });
     if module_level {
         facts.exports.push(Export {
@@ -151,9 +149,7 @@ fn add_lambda_definition(
         scope_start: root.start_byte(),
         scope_end: root.end_byte(),
         is_public: true,
-        inline_module: false,
-        external_module: false,
-        context_id: 0,
+        ..Default::default()
     });
     facts.exports.push(Export {
         source: None,

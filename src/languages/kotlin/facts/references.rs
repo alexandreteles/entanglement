@@ -174,6 +174,6 @@ pub(super) fn reference(
         } else {
             None
         },
-        context_id: 0,
+        ..Default::default()
     }
 }

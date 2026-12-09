@@ -9,7 +9,7 @@ impl Index<'_> {
         receiver: &str,
         seen: &mut HashSet<usize>,
     ) -> Option<Vec<usize>> {
-        if !seen.insert(php.start_byte) {
+        if !seen.insert(reference.start_byte) {
             return None;
         }
         let site = Site::at(file, reference);
@@ -59,10 +59,7 @@ impl Index<'_> {
         else {
             return Vec::new();
         };
-        let Some(php) = self
-            .facts(file, reference.context_id)
-            .and_then(|facts| facts.references.iter().find(|php| php.start_byte == start))
-        else {
+        let Some(php) = inner.php.as_deref() else {
             return Vec::new();
         };
         let candidates = match (php.kind, php.callable) {

@@ -129,8 +129,7 @@ pub(super) fn reference(
         scope_end: scope.end_byte(),
         call_owner: owner,
         execution_owner: owner,
-        access: None,
-        context_id: 0,
+        ..Default::default()
     });
 }
 

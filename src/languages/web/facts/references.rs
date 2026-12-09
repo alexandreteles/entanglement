@@ -119,8 +119,7 @@ fn capture_reference(
         scope_end,
         call_owner,
         execution_owner: call_owner,
-        access: None,
-        context_id: 0,
+        ..Default::default()
     })
 }
 

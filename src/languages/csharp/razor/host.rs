@@ -30,10 +30,7 @@ pub(super) fn capture(
                 end_byte: range.end,
                 scope_start: root.start_byte(),
                 scope_end: root.end_byte(),
-                context_id: 0,
-                call_owner: None,
-                execution_owner: None,
-                access: None,
+                ..Default::default()
             });
             data.uses.insert(
                 (range.start, range.end),

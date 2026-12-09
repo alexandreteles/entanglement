@@ -171,7 +171,7 @@ pub struct ModulePath(
     pub Vec<String>,
 );
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 /// The kind of a local definition.
 #[serde(rename_all = "snake_case")]
 pub enum DefinitionKind {
@@ -198,6 +198,7 @@ pub enum DefinitionKind {
     /// A method in an `impl` or trait.
     Method,
     /// A definition that has no more specific supported kind.
+    #[default]
     Other,
 }
 
@@ -434,10 +435,12 @@ pub(crate) struct LocalBinding {
     pub evidence: BindingEvidence,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Definition {
     /// Language evidence owned by this declaration.
     pub declaration: Option<Box<crate::graph::DeclarationFacts>>,
+    /// C/C++ linkage, overload, and storage evidence attached to this definition.
+    pub c_family: Option<Box<crate::graph::CFamilySymbol>>,
     pub name: String,
     pub kind: DefinitionKind,
     pub module: ModulePath,
@@ -491,7 +494,7 @@ pub(crate) struct Export {
     pub context_id: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Reference {
     pub path: Vec<String>,
     pub module: ModulePath,
@@ -510,6 +513,8 @@ pub(crate) struct Reference {
     /// the referenced binding. `None` means the adapter cannot prove access.
     pub access: Option<ReferenceAccess>,
     pub context_id: usize,
+    /// PHP-specific reference metadata owned by this reference.
+    pub php: Option<Box<crate::graph::PhpReference>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -519,12 +524,13 @@ pub(crate) enum ReferenceAccess {
     ReadWrite,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) enum ReferenceKind {
     Call,
     Qualified,
     Method,
     Type,
+    #[default]
     Value,
     /// A source reference to a callable, without invoking or reading its body.
     CallableReference,

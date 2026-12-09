@@ -198,8 +198,7 @@ fn emit(usage: Usage, ctx: &Context, data: &mut Data, store: &mut SemanticStore)
         scope_end: ctx.scope.end,
         call_owner: ctx.callable,
         execution_owner: ctx.callable,
-        access: None,
-        context_id: 0,
+        ..Default::default()
     };
     store.references.push(reference);
     data.uses

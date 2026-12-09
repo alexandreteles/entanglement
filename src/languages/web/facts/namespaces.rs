@@ -38,8 +38,7 @@ pub(super) fn namespace_reference(
             scope_end,
             call_owner,
             execution_owner: call_owner,
-            access: None,
-            context_id: 0,
+            ..Default::default()
         },
         object: object.byte_range(),
         property: property.byte_range(),

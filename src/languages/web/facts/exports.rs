@@ -20,9 +20,7 @@ impl CaptureFacts {
             scope_start: self.root.start,
             scope_end: self.root.end,
             is_public: true,
-            inline_module: false,
-            external_module: false,
-            context_id: 0,
+            ..Default::default()
         });
     }
 }

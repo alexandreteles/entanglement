@@ -86,7 +86,7 @@ impl<'a> Index<'a> {
                     continue;
                 };
                 for def in &store.definitions {
-                    let Some(symbol) = data.symbols.get(&(def.start_byte, def.name.clone())) else {
+                    let Some(symbol) = def.c_family.as_deref() else {
                         continue;
                     };
                     let Some(position) = position(view, def.start_byte) else {
