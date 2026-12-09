@@ -86,7 +86,13 @@ impl Context<'_> {
             contributions.push(contribution(event, kind, value));
         }
         contributions.extend(self.logical_contributions(owned_events));
-        contributions.sort_by_key(|item| (item.start_byte, item.end_byte, item.kind.clone()));
+        contributions.sort_by(|left, right| {
+            (left.start_byte, left.end_byte, left.kind.as_str()).cmp(&(
+                right.start_byte,
+                right.end_byte,
+                right.kind.as_str(),
+            ))
+        });
         let complexity = contributions
             .iter()
             .map(|item| item.value.max(0) as usize)
