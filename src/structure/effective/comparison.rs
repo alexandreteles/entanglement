@@ -1,4 +1,4 @@
-use super::comparison_values::{effective_values, semantic_signature};
+use super::comparison_values::{effective_values, same_semantic_signature};
 use super::*;
 
 pub(crate) fn compare(
@@ -30,7 +30,7 @@ pub(crate) fn compare(
                     )
                 });
             }
-            (semantic_signature(previous) != semantic_signature(current)).then(|| {
+            (!same_semantic_signature(previous, current)).then(|| {
                 effective_event(
                     "effective",
                     previous,

@@ -49,3 +49,17 @@ fn rust_lifetimes_keep_tokens_without_source_spacing() {
         rust_type("& 'a Vec < u8 >").semantic_key()
     );
 }
+
+#[test]
+fn deeply_nested_types_compare_without_exponential_memory() {
+    let mut compact = String::from("u8");
+    let mut spaced = String::from("u8");
+    for _ in 0..25 {
+        compact = format!("Vec<{compact}>");
+        spaced = format!("Vec < {spaced} >");
+    }
+    assert_eq!(
+        rust_type(&compact).semantic_key(),
+        rust_type(&spaced).semantic_key()
+    );
+}

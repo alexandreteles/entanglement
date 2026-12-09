@@ -24,21 +24,32 @@ impl TypeExpression {
     }
 
     /// Return a comparison key without source spacing or comments.
-    pub(crate) fn semantic_key(&self) -> (String, String, Vec<String>) {
-        (
-            self.form.clone(),
-            if self.children.is_empty() {
-                self.text.clone()
-            } else {
-                String::new()
-            },
-            self.children
-                .iter()
-                .map(|child| format!("{:?}", child.semantic_key()))
-                .collect(),
-        )
+    pub(crate) fn semantic_key(&self) -> SemanticKey<'_> {
+        SemanticKey(self)
     }
 }
+
+/// Zero-allocation comparison view over a [`TypeExpression`] that ignores spacing and comments.
+#[derive(Debug)]
+pub(crate) struct SemanticKey<'a>(&'a TypeExpression);
+
+impl PartialEq for SemanticKey<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.form == other.0.form
+            && self.0.children.len() == other.0.children.len()
+            && if self.0.children.is_empty() {
+                self.0.text == other.0.text
+            } else {
+                self.0
+                    .children
+                    .iter()
+                    .zip(&other.0.children)
+                    .all(|(left, right)| left.semantic_key() == right.semantic_key())
+            }
+    }
+}
+
+impl Eq for SemanticKey<'_> {}
 
 /// A public type with its written and justified alias-expanded form.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
