@@ -172,11 +172,11 @@ impl Worker {
     pub(super) fn analyze_selected_aliases(
         &mut self,
         target: PathBuf,
+        path: PathBuf,
         aliases: Vec<PathBuf>,
         choice: LanguageChoice,
     ) -> Result<ParsedFile> {
         let source = fs::read(&target)?;
-        let path = aliases[0].clone();
         self.analyze_selected_target(&path, target, Some(aliases), source, None, &[], choice)
     }
 }

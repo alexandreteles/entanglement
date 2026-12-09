@@ -56,34 +56,39 @@ where
 {
     let raw_paths = paths.into_iter().collect::<Result<Vec<_>>>()?;
     let registry = crate::languages::Registry::shared()?;
-    // Filter unsupported files and canonicalize supported paths in parallel.
-    let selected = raw_paths
+    // Canonicalize and select languages in parallel while preserving unsupported
+    // aliases of supported canonical targets.
+    let entries = raw_paths
         .into_par_iter()
         .map(
-            |path| -> Result<Option<(PathBuf, PathBuf, crate::languages::LanguageChoice)>> {
-                let Some(choice) = registry.select_file(&path)? else {
-                    return Ok(None);
-                };
+            |path| -> Result<(PathBuf, PathBuf, Option<crate::languages::LanguageChoice>)> {
+                let choice = registry.select_file(&path)?;
                 let target = input::path_identity(&path)?;
-                Ok(Some((target, path, choice)))
+                Ok((target, path, choice))
             },
         )
         .collect::<Result<Vec<_>>>()?;
 
     let mut groups =
-        BTreeMap::<PathBuf, BTreeMap<PathBuf, crate::languages::LanguageChoice>>::new();
-    for (target, path, choice) in selected.into_iter().flatten() {
+        BTreeMap::<PathBuf, BTreeMap<PathBuf, Option<crate::languages::LanguageChoice>>>::new();
+    for (target, path, choice) in entries {
         groups.entry(target).or_default().insert(path, choice);
     }
     let tasks: Vec<_> = groups
         .into_iter()
-        .map(|(target, aliases)| {
-            let mut entries = aliases.into_iter();
-            let (first_path, choice) = entries.next().expect("non-empty target group");
-            let mut alias_paths = Vec::with_capacity(entries.len() + 1);
-            alias_paths.push(first_path);
-            alias_paths.extend(entries.map(|(path, _)| path));
-            (target, alias_paths, choice)
+        .filter_map(|(target, aliases)| {
+            let mut selected: Option<(PathBuf, crate::languages::LanguageChoice)> = None;
+            let mut alias_paths = Vec::with_capacity(aliases.len());
+            for (path, choice) in aliases {
+                if selected.is_none()
+                    && let Some(choice) = choice
+                {
+                    selected = Some((path.clone(), choice));
+                }
+                alias_paths.push(path);
+            }
+            let (primary_path, choice) = selected?;
+            Some((target, primary_path, alias_paths, choice))
         })
         .collect();
 
@@ -91,11 +96,11 @@ where
         .into_par_iter()
         .map_init(
             || Worker::new(Selection::default()).map_err(|error| error.to_string()),
-            |worker, (target, aliases, choice)| match worker {
+            |worker, (target, path, aliases, choice)| match worker {
                 Ok(worker) => {
                     worker.selection = selection_for(&target);
                     worker
-                        .analyze_selected_aliases(target, aliases, choice)
+                        .analyze_selected_aliases(target, path, aliases, choice)
                         .map(|file| (file.facts.path.clone(), project(file)))
                 }
                 Err(error) => Err(error.clone().into()),
