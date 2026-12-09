@@ -14,7 +14,7 @@ pub(crate) struct Line {
 
 /// Find directives outside comments and literals, including recovered directive nodes.
 pub(crate) fn lines(root: Node<'_>, source: &[u8]) -> Vec<Line> {
-    if !source.contains(&b'#') {
+    if memchr::memchr(b'#', source).is_none() {
         return Vec::new();
     }
     let mut protected = Vec::new();

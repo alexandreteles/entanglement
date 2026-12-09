@@ -53,12 +53,21 @@ pub(super) fn collect(
         let store = match cache.entry(key) {
             std::collections::btree_map::Entry::Occupied(entry) => Arc::clone(entry.get()),
             std::collections::btree_map::Entry::Vacant(entry) => {
-                let choice = worker
-                    .registry
-                    .select_injection(if cpp { "cpp" } else { "c" })?
-                    .ok_or("Missing C-family grammar")?;
-                let tree = worker.parse_tree(&choice, bytes, &[], None)?;
-                let mut captured = semantic::capture(&tree, bytes, cpp, structure);
+                let label = if cpp { "cpp" } else { "c" };
+                let parsed_tree;
+                let tree = if bytes.as_slice() == source.as_ref()
+                    && file.facts.analysis.language == label
+                {
+                    &file.tree
+                } else {
+                    let choice = worker
+                        .registry
+                        .select_injection(label)?
+                        .ok_or("Missing C-family grammar")?;
+                    parsed_tree = worker.parse_tree(&choice, bytes, &[], None)?;
+                    &parsed_tree
+                };
+                let mut captured = semantic::capture(tree, bytes, cpp, structure);
                 projection.semantic(&mut captured);
                 capture_macros(view, source, &mut captured);
                 if let Some(data) = captured.semantic.c_family.as_ref() {

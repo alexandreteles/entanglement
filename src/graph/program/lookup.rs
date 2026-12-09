@@ -124,15 +124,16 @@ impl<'a> ProgramGraph<'a> {
         // module during resolution. Preserve that family-specific identity
         // while still mapping a unique source declaration back to the graph.
         let mut matches = self
-            .symbols
-            .iter()
+            .symbol_by_location
+            .get(&(target.file.as_str(), target.start_byte))
+            .into_iter()
+            .flatten()
+            .map(|&index| &self.symbols[index])
             .filter(|symbol| {
                 self.file(symbol.id.file_index)
                     .allows(symbol.scope.context_id)
-                    && symbol.semantic_id.file == target.file
                     && symbol.semantic_id.name == target.name
                     && symbol.semantic_id.kind == target.kind
-                    && symbol.semantic_id.start_byte == target.start_byte
             })
             .map(|symbol| symbol.id);
         let symbol = matches.next()?;

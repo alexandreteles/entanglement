@@ -65,17 +65,64 @@ fn next(rest: &[u8]) -> (Kind, usize) {
             rest.iter().take_while(|&&byte| word(byte)).count(),
         );
     }
-    const OPS: &[&[u8]] = &[
-        b"%:%:", b"<=>", b"<<=", b">>=", b"->*", b"...", b"::", b"->", b".*", b"++", b"--", b"&&",
-        b"||", b"==", b"!=", b"<=", b">=", b"<<", b">>", b"+=", b"-=", b"*=", b"/=", b"%=", b"&=",
-        b"|=", b"^=", b"##", b"<:", b":>", b"<%", b"%>", b"%:",
-    ];
-    (
-        Kind::Operator,
-        OPS.iter()
-            .find(|op| rest.starts_with(op))
-            .map_or(1, |op| op.len()),
-    )
+    (Kind::Operator, operator_len(rest))
+}
+
+fn operator_len(rest: &[u8]) -> usize {
+    match rest[0] {
+        b'%' => {
+            if rest.starts_with(b"%:%:") {
+                4
+            } else if matches!(rest.get(1), Some(b'=' | b'>' | b':')) {
+                2
+            } else {
+                1
+            }
+        }
+        b'<' => {
+            if rest.starts_with(b"<=>") || rest.starts_with(b"<<=") {
+                3
+            } else if matches!(rest.get(1), Some(b'=' | b'<' | b':' | b'%')) {
+                2
+            } else {
+                1
+            }
+        }
+        b'>' => {
+            if rest.starts_with(b">>=") {
+                3
+            } else if matches!(rest.get(1), Some(b'=' | b'>')) {
+                2
+            } else {
+                1
+            }
+        }
+        b'-' => {
+            if rest.starts_with(b"->*") {
+                3
+            } else if matches!(rest.get(1), Some(b'>' | b'-' | b'=')) {
+                2
+            } else {
+                1
+            }
+        }
+        b'.' => {
+            if rest.starts_with(b"...") {
+                3
+            } else if rest.get(1) == Some(&b'*') {
+                2
+            } else {
+                1
+            }
+        }
+        b':' => usize::from(matches!(rest.get(1), Some(b':' | b'>'))) + 1,
+        b'+' => usize::from(matches!(rest.get(1), Some(b'+' | b'='))) + 1,
+        b'&' => usize::from(matches!(rest.get(1), Some(b'&' | b'='))) + 1,
+        b'|' => usize::from(matches!(rest.get(1), Some(b'|' | b'='))) + 1,
+        b'=' | b'!' | b'*' | b'/' | b'^' => usize::from(rest.get(1) == Some(&b'=')) + 1,
+        b'#' => usize::from(rest.get(1) == Some(&b'#')) + 1,
+        _ => 1,
+    }
 }
 
 fn word(byte: u8) -> bool {
@@ -112,15 +159,13 @@ fn literal(rest: &[u8]) -> Option<usize> {
     }
     let &quote = body.first().filter(|&&byte| matches!(byte, b'\'' | b'"'))?;
     let mut end = prefix + 1;
-    while end < rest.len() {
-        let byte = rest[end];
-        end += 1;
+    while let Some(offset) = memchr::memchr3(quote, b'\\', b'\n', &rest[end..]) {
+        let byte = rest[end + offset];
+        end += offset + 1;
         if byte == quote || byte == b'\n' {
-            break;
+            return Some(end);
         }
-        if byte == b'\\' {
-            end = (end + 1).min(rest.len());
-        }
+        end = (end + 1).min(rest.len());
     }
-    Some(end)
+    Some(rest.len())
 }

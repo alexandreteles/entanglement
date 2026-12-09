@@ -16,11 +16,40 @@ mod execution;
 mod indexing;
 mod lookup;
 
+enum ContextFilter {
+    All,
+    Mask(u64),
+    Set(HashSet<usize>),
+}
+
+impl ContextFilter {
+    fn from_set(contexts: HashSet<usize>) -> Self {
+        if contexts.iter().all(|&id| id < 64) {
+            let mut mask = 0u64;
+            for id in contexts {
+                mask |= 1u64 << id;
+            }
+            Self::Mask(mask)
+        } else {
+            Self::Set(contexts)
+        }
+    }
+
+    #[inline]
+    fn allows(&self, context_id: usize) -> bool {
+        match self {
+            Self::All => true,
+            Self::Mask(mask) => context_id < 64 && ((mask >> context_id) & 1) != 0,
+            Self::Set(ids) => ids.contains(&context_id),
+        }
+    }
+}
+
 /// A strategy's borrowed view of one canonical file. Metadata is shared; only
 /// layer eligibility and effective resolution policy belong to the view.
 pub(crate) struct FileFactsView<'a> {
     canonical: &'a FileFacts,
-    contexts: Option<HashSet<usize>>,
+    contexts: ContextFilter,
     pub resolution_family: ResolutionFamily,
     pub file_module_rules: Option<&'static FileModuleRules>,
     pub target: &'a PathBuf,
@@ -32,7 +61,12 @@ pub(crate) struct FileFactsView<'a> {
 
 impl<'a> FileFactsView<'a> {
     pub(crate) fn new(fact: &'a FileFacts) -> Self {
-        Self::with_contexts(fact, None, fact.resolution_family, fact.file_module_rules)
+        Self::with_contexts(
+            fact,
+            ContextFilter::All,
+            fact.resolution_family,
+            fact.file_module_rules,
+        )
     }
 
     pub(crate) fn projected(
@@ -44,7 +78,7 @@ impl<'a> FileFactsView<'a> {
         let present = !contexts.is_empty();
         Self::with_contexts(
             fact,
-            Some(contexts),
+            ContextFilter::from_set(contexts),
             if present {
                 family
             } else {
@@ -56,7 +90,7 @@ impl<'a> FileFactsView<'a> {
 
     fn with_contexts(
         fact: &'a FileFacts,
-        contexts: Option<HashSet<usize>>,
+        contexts: ContextFilter,
         resolution_family: ResolutionFamily,
         file_module_rules: Option<&'static FileModuleRules>,
     ) -> Self {
@@ -73,10 +107,9 @@ impl<'a> FileFactsView<'a> {
         }
     }
 
+    #[inline]
     pub(crate) fn allows(&self, context_id: usize) -> bool {
-        self.contexts
-            .as_ref()
-            .is_none_or(|ids| ids.contains(&context_id))
+        self.contexts.allows(context_id)
     }
 
     pub(crate) fn definitions(&self) -> impl Iterator<Item = &'a Definition> + '_ {
@@ -227,8 +260,9 @@ pub(crate) struct ProgramGraph<'a> {
 pub(crate) struct ProgramIndexes<'a> {
     symbols: Vec<ProgramSymbol<'a>>,
     symbols_by_file: Vec<Vec<usize>>,
-    symbols_by_name: Vec<HashMap<String, Vec<usize>>>,
+    symbols_by_name: Vec<HashMap<&'a str, Vec<usize>>>,
     symbol_by_semantic_id: HashMap<SymbolId, Vec<ProgramSymbolId>>,
+    symbol_by_location: HashMap<(&'a str, usize), Vec<usize>>,
     callable_scopes: Vec<HashSet<ProgramScopeId>>,
     reported_scopes: Vec<BTreeSet<(usize, usize, usize)>>,
     scopes: Vec<ProgramScope>,

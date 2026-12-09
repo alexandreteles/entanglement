@@ -49,18 +49,9 @@ impl Index {
         if self.modules.get(&relative) != Some(&Ok(module.clone())) {
             return ImportTarget::Unresolved;
         }
-        let packages = self
-            .packages
-            .iter()
-            .filter(|(key, package)| {
-                key.directory == relative && key.injection.is_none() && package.production
-            })
-            .map(|(key, _)| key.clone())
-            .collect::<Vec<_>>();
-        if packages.is_empty() {
-            ImportTarget::Unresolved
-        } else {
-            ImportTarget::Packages(packages)
+        match self.production_by_dir.get(&relative) {
+            Some(packages) if !packages.is_empty() => ImportTarget::Packages(packages.clone()),
+            _ => ImportTarget::Unresolved,
         }
     }
 }
