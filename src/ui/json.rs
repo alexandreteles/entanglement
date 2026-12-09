@@ -1,74 +1,279 @@
-//! Render analysis results as JSON.
+//! Stream analysis results as pretty JSON without materializing an intermediate DOM.
+
+use std::io::Write;
+
+use serde::ser::{SerializeMap, SerializeSeq};
+use serde::{Serialize, Serializer};
 
 use crate::metrics::selection::{Metric, Selection};
-use crate::model::AnalysisResult;
-use serde::Serialize;
-use serde_json::Value;
+use crate::model::{
+    AnalysisResult, FileAnalysis, FilePatchAnalysis, FunctionAnalysis, FunctionDelta, PatchAnalysis,
+};
 
-/// Serialize an analysis result as pretty JSON.
-///
-/// The output contains the same file and patch data as the analysis result.
-/// It returns a serialization error if the result cannot be encoded.
-pub fn render(result: &AnalysisResult, selection: Selection) -> crate::Result<String> {
-    if selection.includes(Metric::All) {
-        return Ok(serde_json::to_string_pretty(result)?);
-    }
-    let mut value = serde_json::to_value(MetricReport {
-        files: &result.files,
-        maintainability_index_bands: &result.maintainability_index_bands,
-        patch: result.patch.as_ref(),
-    })?;
-    project(&mut value, selection);
-    Ok(serde_json::to_string_pretty(&SelectedReport {
-        metrics: value,
-        structure: result.structure.as_ref(),
-    })?)
+/// Stream an analysis result as pretty JSON to `writer`.
+pub fn write(
+    mut writer: impl Write,
+    result: &AnalysisResult,
+    selection: Selection,
+) -> crate::Result<()> {
+    let payload = FilteredResult { result, selection };
+    serde_json::to_writer_pretty(&mut writer, &payload)?;
+    writer.write_all(b"\n")?;
+    writer.flush()?;
+    Ok(())
 }
 
-/// Remove unselected fields only from report objects, leaving metric payloads intact.
-fn project(result: &mut Value, selection: Selection) {
-    match result {
-        Value::Array(items) => items.iter_mut().for_each(|item| project(item, selection)),
-        Value::Object(object) => {
-            object.retain(|field, _| {
-                let metric = match field.as_str() {
-                    "halstead" => Metric::Halstead,
-                    "maintainability_index" | "maintainability_index_bands" => Metric::Mi,
-                    "cyclomatic_density" => Metric::Density,
-                    "cyclomatic_complexity"
-                    | "contributions"
-                    | "added_contributions"
-                    | "removed_contributions" => Metric::Cc,
-                    "cognitive_complexity"
-                    | "cognitive_contributions"
-                    | "added_cognitive_contributions"
-                    | "removed_cognitive_contributions" => Metric::Cogc,
-                    _ => return true,
-                };
-                selection.includes(metric)
-            });
-            for field in ["files", "functions", "before", "after", "patch"] {
-                if let Some(value) = object.get_mut(field) {
-                    project(value, selection);
-                }
-            }
+struct FilteredSlice<'a, T, F> {
+    items: &'a [T],
+    wrap: F,
+}
+
+impl<'a, T, W, F> Serialize for FilteredSlice<'a, T, F>
+where
+    W: Serialize,
+    F: Fn(&'a T) -> W,
+{
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(self.items.len()))?;
+        for item in self.items {
+            seq.serialize_element(&(self.wrap)(item))?;
         }
-        _ => {}
+        seq.end()
     }
 }
 
-#[derive(Serialize)]
-struct MetricReport<'a> {
-    files: &'a [crate::model::FileAnalysis],
-    maintainability_index_bands: &'a [crate::metrics::maintainability::MaintainabilityBand; 3],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    patch: Option<&'a crate::model::PatchAnalysis>,
+struct FilteredResult<'a> {
+    result: &'a AnalysisResult,
+    selection: Selection,
 }
 
-#[derive(Serialize)]
-struct SelectedReport<'a> {
-    #[serde(flatten)]
-    metrics: Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    structure: Option<&'a crate::structure::StructuralReport>,
+impl Serialize for FilteredResult<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let selection = self.selection;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry(
+            "files",
+            &FilteredSlice {
+                items: &self.result.files,
+                wrap: |file| FilteredFile { file, selection },
+            },
+        )?;
+        if selection.includes(Metric::Mi) {
+            map.serialize_entry(
+                "maintainability_index_bands",
+                &self.result.maintainability_index_bands,
+            )?;
+        }
+        if let Some(patch) = &self.result.patch {
+            map.serialize_entry("patch", &FilteredPatch { patch, selection })?;
+        }
+        if let Some(structure) = &self.result.structure {
+            map.serialize_entry("structure", structure)?;
+        }
+        map.end()
+    }
+}
+
+struct FilteredFile<'a> {
+    file: &'a FileAnalysis,
+    selection: Selection,
+}
+
+impl Serialize for FilteredFile<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let selection = self.selection;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("path", &self.file.path)?;
+        map.serialize_entry("hash", &self.file.hash)?;
+        map.serialize_entry("language", &self.file.language)?;
+        if let Some(reason) = self.file.language_selection {
+            map.serialize_entry("language_selection", reason)?;
+        }
+        map.serialize_entry("nloc", &self.file.nloc)?;
+        if selection.includes(Metric::Halstead) {
+            map.serialize_entry("halstead", &self.file.halstead)?;
+        }
+        if selection.includes(Metric::Mi) {
+            map.serialize_entry("maintainability_index", &self.file.maintainability_index)?;
+        }
+        map.serialize_entry(
+            "functions",
+            &FilteredSlice {
+                items: &self.file.functions,
+                wrap: |function| FilteredFunction {
+                    function,
+                    selection,
+                },
+            },
+        )?;
+        map.serialize_entry("injections", &self.file.injections)?;
+        map.serialize_entry("resolution", &self.file.resolution)?;
+        map.end()
+    }
+}
+
+struct FilteredFunction<'a> {
+    function: &'a FunctionAnalysis,
+    selection: Selection,
+}
+
+impl Serialize for FilteredFunction<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let selection = self.selection;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("name", &self.function.name)?;
+        map.serialize_entry("start_byte", &self.function.start_byte)?;
+        map.serialize_entry("end_byte", &self.function.end_byte)?;
+        map.serialize_entry("nloc", &self.function.nloc)?;
+        if selection.includes(Metric::Halstead) {
+            map.serialize_entry("halstead", &self.function.halstead)?;
+        }
+        if selection.includes(Metric::Mi) {
+            map.serialize_entry(
+                "maintainability_index",
+                &self.function.maintainability_index,
+            )?;
+        }
+        if selection.includes(Metric::Cc) {
+            map.serialize_entry(
+                "cyclomatic_complexity",
+                &self.function.cyclomatic_complexity,
+            )?;
+        }
+        if selection.includes(Metric::Density) {
+            map.serialize_entry("cyclomatic_density", &self.function.cyclomatic_density)?;
+        }
+        if selection.includes(Metric::Cc) {
+            map.serialize_entry("contributions", &self.function.contributions)?;
+        }
+        if selection.includes(Metric::Cogc) {
+            map.serialize_entry("cognitive_complexity", &self.function.cognitive_complexity)?;
+            map.serialize_entry(
+                "cognitive_contributions",
+                &self.function.cognitive_contributions,
+            )?;
+        }
+        map.end()
+    }
+}
+
+struct FilteredPatch<'a> {
+    patch: &'a PatchAnalysis,
+    selection: Selection,
+}
+
+impl Serialize for FilteredPatch<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let selection = self.selection;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry(
+            "files",
+            &FilteredSlice {
+                items: &self.patch.files,
+                wrap: |file| FilteredFilePatch { file, selection },
+            },
+        )?;
+        map.end()
+    }
+}
+
+struct FilteredFilePatch<'a> {
+    file: &'a FilePatchAnalysis,
+    selection: Selection,
+}
+
+impl Serialize for FilteredFilePatch<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let selection = self.selection;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("path", &self.file.path)?;
+        map.serialize_entry(
+            "before",
+            &self
+                .file
+                .before
+                .as_ref()
+                .map(|file| FilteredFile { file, selection }),
+        )?;
+        map.serialize_entry(
+            "after",
+            &self
+                .file
+                .after
+                .as_ref()
+                .map(|file| FilteredFile { file, selection }),
+        )?;
+        if selection.includes(Metric::Halstead) {
+            map.serialize_entry("halstead", &self.file.halstead)?;
+        }
+        if selection.includes(Metric::Mi) {
+            map.serialize_entry("maintainability_index", &self.file.maintainability_index)?;
+        }
+        map.serialize_entry(
+            "functions",
+            &FilteredSlice {
+                items: &self.file.functions,
+                wrap: |function| FilteredFunctionDelta {
+                    function,
+                    selection,
+                },
+            },
+        )?;
+        map.end()
+    }
+}
+
+struct FilteredFunctionDelta<'a> {
+    function: &'a FunctionDelta,
+    selection: Selection,
+}
+
+impl Serialize for FilteredFunctionDelta<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let selection = self.selection;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("name", &self.function.name)?;
+        map.serialize_entry("before_range", &self.function.before_range)?;
+        map.serialize_entry("after_range", &self.function.after_range)?;
+        map.serialize_entry("nloc", &self.function.nloc)?;
+        if selection.includes(Metric::Cc) {
+            map.serialize_entry(
+                "cyclomatic_complexity",
+                &self.function.cyclomatic_complexity,
+            )?;
+        }
+        if selection.includes(Metric::Density) {
+            map.serialize_entry("cyclomatic_density", &self.function.cyclomatic_density)?;
+        }
+        if selection.includes(Metric::Cogc) {
+            map.serialize_entry("cognitive_complexity", &self.function.cognitive_complexity)?;
+        }
+        if selection.includes(Metric::Halstead) {
+            map.serialize_entry("halstead", &self.function.halstead)?;
+        }
+        if selection.includes(Metric::Mi) {
+            map.serialize_entry(
+                "maintainability_index",
+                &self.function.maintainability_index,
+            )?;
+        }
+        if selection.includes(Metric::Cc) {
+            map.serialize_entry("added_contributions", &self.function.added_contributions)?;
+            map.serialize_entry(
+                "removed_contributions",
+                &self.function.removed_contributions,
+            )?;
+        }
+        if selection.includes(Metric::Cogc) {
+            map.serialize_entry(
+                "added_cognitive_contributions",
+                &self.function.added_cognitive_contributions,
+            )?;
+            map.serialize_entry(
+                "removed_cognitive_contributions",
+                &self.function.removed_cognitive_contributions,
+            )?;
+        }
+        map.end()
+    }
 }

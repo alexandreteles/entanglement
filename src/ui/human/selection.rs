@@ -8,47 +8,59 @@ use super::{
     write_maintainability_bands, write_maintainability_delta, write_unsupported_injections,
 };
 
-/// Render file metrics or patch changes as readable terminal text.
-///
-/// The renderer uses values already present in `result`. It does not calculate
-/// metrics or change contribution signs. It returns an empty string when the
-/// result has no files and no patch data.
-pub fn render(result: &AnalysisResult, selection: Selection) -> String {
-    let mut output = String::new();
+/// Stream file metrics or patch changes as readable terminal text to `writer`.
+pub fn write(
+    writer: &mut impl std::io::Write,
+    result: &AnalysisResult,
+    selection: Selection,
+) -> std::io::Result<()> {
+    let mut buffer = String::new();
+    let mut wrote_any = false;
     if let Some(patch) = &result.patch {
-        write_patch_report(&mut output, result, patch, selection);
+        if selection.includes(Metric::Mi) {
+            write_maintainability_bands(&mut buffer, &result.maintainability_index_bands);
+            flush_buffer(writer, &mut buffer, &mut wrote_any)?;
+        }
+        for file in &patch.files {
+            if wrote_any {
+                buffer.push('\n');
+            }
+            write_patch_file(&mut buffer, file, selection);
+            flush_buffer(writer, &mut buffer, &mut wrote_any)?;
+        }
     } else {
         if !result.files.is_empty() && selection.includes(Metric::Mi) {
-            write_maintainability_bands(&mut output, &result.maintainability_index_bands);
+            write_maintainability_bands(&mut buffer, &result.maintainability_index_bands);
+            flush_buffer(writer, &mut buffer, &mut wrote_any)?;
         }
         for file in &result.files {
-            if !output.is_empty() {
-                output.push('\n');
+            if wrote_any {
+                buffer.push('\n');
             }
-            write_file(&mut output, file, selection);
+            write_file(&mut buffer, file, selection);
+            flush_buffer(writer, &mut buffer, &mut wrote_any)?;
         }
     }
     if let Some(structure) = &result.structure {
-        crate::ui::structural::write(&mut output, structure);
+        crate::ui::structural::write(&mut buffer, structure);
+        writer.write_all(buffer.as_bytes())?;
+        buffer.clear();
     }
-    output
+    writer.write_all(b"\n")?;
+    writer.flush()
 }
 
-fn write_patch_report(
-    output: &mut String,
-    result: &AnalysisResult,
-    patch: &crate::model::PatchAnalysis,
-    selection: Selection,
-) {
-    if selection.includes(Metric::Mi) {
-        write_maintainability_bands(output, &result.maintainability_index_bands);
+fn flush_buffer(
+    writer: &mut impl std::io::Write,
+    buffer: &mut String,
+    wrote_any: &mut bool,
+) -> std::io::Result<()> {
+    if !buffer.is_empty() {
+        writer.write_all(buffer.as_bytes())?;
+        buffer.clear();
+        *wrote_any = true;
     }
-    for file in &patch.files {
-        if !output.is_empty() {
-            output.push('\n');
-        }
-        write_patch_file(output, file, selection);
-    }
+    Ok(())
 }
 
 fn write_patch_file(

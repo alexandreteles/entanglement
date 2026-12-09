@@ -13,7 +13,7 @@ use crate::model::{
 
 mod selection;
 
-pub use selection::render;
+pub use selection::write;
 
 fn metric_value(value: Option<usize>) -> String {
     value.map_or_else(|| "—".to_owned(), |value| value.to_string())

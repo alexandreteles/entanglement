@@ -40,31 +40,37 @@ type Result<T> = std::result::Result<T, Error>;
 /// Report input, parse, and output errors on standard error with a failed exit.
 fn main() -> std::process::ExitCode {
     use clap::Parser;
+    use std::io::BufWriter;
     let arguments = cli::Cli::parse();
     let selection = Selection::new(&arguments.metrics);
-    let report = commands::run(arguments.command, selection, arguments.compile_commands).and_then(
-        |result| match arguments.format {
-            cli::OutputFormat::Human => Ok(ui::human::render(&result, selection)),
-            cli::OutputFormat::Json => ui::json::render(&result, selection),
+    let outcome = commands::run(arguments.command, selection, arguments.compile_commands).and_then(
+        |result| {
+            let mut writer = BufWriter::with_capacity(64 * 1024, std::io::stdout().lock());
+            match arguments.format {
+                cli::OutputFormat::Human => {
+                    ui::human::write(&mut writer, &result, selection)?;
+                    Ok(())
+                }
+                cli::OutputFormat::Json => ui::json::write(&mut writer, &result, selection),
+            }
         },
     );
-    match report {
-        Ok(report) => {
-            use std::io::Write;
-            match writeln!(std::io::stdout().lock(), "{report}") {
-                Ok(()) => std::process::ExitCode::SUCCESS,
-                Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => {
-                    std::process::ExitCode::SUCCESS
-                }
-                Err(error) => {
-                    eprintln!("Error: {error}");
-                    std::process::ExitCode::FAILURE
-                }
-            }
-        }
+    match outcome {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) if is_broken_pipe(error.as_ref()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("Error: {error}");
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+fn is_broken_pipe(error: &(dyn std::error::Error + 'static)) -> bool {
+    if let Some(io_error) = error.downcast_ref::<std::io::Error>() {
+        return io_error.kind() == std::io::ErrorKind::BrokenPipe;
+    }
+    if let Some(json_error) = error.downcast_ref::<serde_json::Error>() {
+        return json_error.io_error_kind() == Some(std::io::ErrorKind::BrokenPipe);
+    }
+    false
 }
