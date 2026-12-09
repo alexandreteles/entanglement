@@ -1,6 +1,6 @@
 use std::fs::File;
-use std::io::{BufRead, BufReader, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::io::{ErrorKind, Read};
+use std::path::Path;
 
 use tree_sitter::Tree;
 
@@ -14,7 +14,7 @@ impl Registry {
         if let Some(scope) = self.scope_for_file_name(path) {
             return Ok(self.choice_for_scope(scope));
         }
-        if path.is_file() && has_python_shebang(path)? {
+        if has_python_shebang(path)? {
             return Ok(self.choice_for_scope("source.python"));
         }
         Ok(None)
@@ -45,7 +45,7 @@ impl Registry {
             .ok_or_else(|| -> crate::Error {
                 std::io::Error::other(format!("No analyzer is registered for language {id}")).into()
             })?
-            .handler
+            .handler()?
             .capture(tree, source, options)
     }
 
@@ -62,24 +62,24 @@ impl Registry {
     }
 
     fn scope_for_file_name(&self, path: &Path) -> Option<&'static str> {
-        if let Some(scope) = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|file_name| self.by_file_type.get(file_name).copied())
-        {
+        let file_name = path.file_name()?.to_str()?;
+        if let Some(&scope) = self.by_file_type.get(file_name) {
             return Some(scope);
         }
-        let mut current = path.to_owned();
-        let mut extensions = Vec::with_capacity(2);
-        while let Some(extension) = current.extension() {
-            extensions.push(extension.to_str()?.to_owned());
-            current = PathBuf::from(current.file_stem()?.to_os_string());
+        // Match the longest dot-separated suffix without allocating intermediate PathBufs.
+        let mut offset = 0;
+        while let Some(dot) = file_name[offset..].find('.') {
+            let dot_index = offset + dot;
+            let suffix = &file_name[dot_index + 1..];
+            if dot_index > 0
+                && !suffix.is_empty()
+                && let Some(&scope) = self.by_file_type.get(suffix)
+            {
+                return Some(scope);
+            }
+            offset = dot_index + 1;
         }
-        extensions.reverse();
-        (0..extensions.len()).find_map(|index| {
-            let suffix = extensions[index..].join(".");
-            self.by_file_type.get(suffix.as_str()).copied()
-        })
+        None
     }
 
     fn choice_for_scope(&self, scope: &'static str) -> Option<LanguageChoice> {
@@ -87,7 +87,7 @@ impl Registry {
         Some(LanguageChoice {
             id: scope.to_owned(),
             name: entry.name.to_owned(),
-            language: entry.language.clone(),
+            language: entry.language().clone(),
             resolution_family: entry.spec.resolution_family,
             file_module_rules: entry.spec.file_module_rules,
         })
@@ -96,14 +96,36 @@ impl Registry {
 
 /// A first line that is not UTF-8 cannot match a shebang pattern.
 fn has_python_shebang(path: &Path) -> Result<bool> {
-    let reader = BufReader::new(File::open(path)?);
-    let line = match reader.lines().next() {
-        Some(Ok(line)) => line,
-        Some(Err(error)) if error.kind() == ErrorKind::InvalidData => return Ok(false),
-        Some(Err(error)) => return Err(error.into()),
-        None => return Ok(false),
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::NotFound | ErrorKind::IsADirectory | ErrorKind::PermissionDenied
+            ) =>
+        {
+            return Ok(false);
+        }
+        Err(error) => return Err(error.into()),
     };
-    Ok(is_python_shebang(&line))
+    let mut buffer = [0u8; 256];
+    let read = match file.read(&mut buffer) {
+        Ok(read) => read,
+        Err(error) if error.kind() == ErrorKind::IsADirectory => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    let head = &buffer[..read];
+    if !head.starts_with(b"#!") {
+        return Ok(false);
+    }
+    let line_end = memchr::memchr(b'\n', head).unwrap_or(read);
+    let line_bytes = head[..line_end]
+        .strip_suffix(b"\r")
+        .unwrap_or(&head[..line_end]);
+    let Ok(line) = std::str::from_utf8(line_bytes) else {
+        return Ok(false);
+    };
+    Ok(is_python_shebang(line))
 }
 
 fn is_python_shebang(line: &str) -> bool {

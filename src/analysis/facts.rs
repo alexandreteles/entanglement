@@ -2,7 +2,7 @@ mod summary;
 
 pub(super) use summary::{inside_any, summary};
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
@@ -72,7 +72,12 @@ pub(super) fn build_facts(
     debug_assert!(summaries.iter().all(summary_context_is_consistent));
     let (resolution_family, file_module_rules) = summary_descriptor(root_choice, &summaries);
     let (file_volume, file_halstead) = metrics::file_halstead(&summaries, selection);
-    let file_nloc = summary_nloc(summaries.iter(), 0..source.len());
+    let nloc_indexes: Vec<_> = summaries
+        .iter()
+        .map(|item| nloc::CodeLineIndex::new(&item.events, &item.excluded))
+        .collect();
+    let mut row_bits = Vec::new();
+    let file_nloc = summary_nloc(nloc_indexes.iter(), 0..source.len(), &mut row_bits);
     type MetricScopes<'a> = (
         Vec<usize>,
         BTreeMap<(usize, usize, &'a str), &'a FunctionScope>,
@@ -96,8 +101,9 @@ pub(super) fn build_facts(
             metrics::LanguageMetrics::calculate(&scopes, &summaries, &indexes, selection);
         for (index, function) in scopes.into_iter().enumerate() {
             let nloc = summary_nloc(
-                indexes.iter().map(|index| &summaries[*index]),
+                indexes.iter().map(|index| &nloc_indexes[*index]),
                 function.range.clone(),
+                &mut row_bits,
             );
             let (cyclomatic_for_file, analysis) =
                 language_metrics.for_function(function, index, nloc);
@@ -143,13 +149,15 @@ pub(super) fn build_facts(
 }
 
 fn summary_nloc<'a>(
-    summaries: impl Iterator<Item = &'a TreeSummary>,
+    indexes: impl Iterator<Item = &'a nloc::CodeLineIndex>,
     range: Range<usize>,
+    row_bits: &mut Vec<u64>,
 ) -> usize {
-    summaries
-        .flat_map(|item| nloc::rows(&item.events, range.clone(), &item.excluded))
-        .collect::<BTreeSet<_>>()
-        .len()
+    row_bits.fill(0);
+    for index in indexes {
+        index.mark_rows(range.clone(), row_bits);
+    }
+    nloc::count_rows(row_bits)
 }
 
 fn summary_descriptor(

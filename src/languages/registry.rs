@@ -10,10 +10,27 @@ use super::{LanguageHandler, LanguageSpec, c_family, csharp, go, kotlin, php, py
 use crate::Result;
 
 pub(super) struct RegisteredLanguage {
+    pub(super) scope: &'static str,
     pub(super) name: &'static str,
-    pub(super) language: Language,
-    pub(super) handler: Box<dyn LanguageHandler>,
+    language_fn: fn() -> Language,
+    language: OnceLock<Language>,
+    handler: OnceLock<std::result::Result<Box<dyn LanguageHandler>, String>>,
     pub(super) spec: &'static LanguageSpec,
+}
+
+impl RegisteredLanguage {
+    pub(super) fn language(&self) -> &Language {
+        self.language.get_or_init(|| (self.language_fn)())
+    }
+
+    pub(super) fn handler(&self) -> Result<&dyn LanguageHandler> {
+        self.handler
+            .get_or_init(|| {
+                (self.spec.build)(self.scope, self.language()).map_err(|error| error.to_string())
+            })
+            .as_deref()
+            .map_err(|error| std::io::Error::other(error.clone()).into())
+    }
 }
 
 pub(crate) struct Registry {
@@ -43,15 +60,15 @@ impl Registry {
             let Some(spec) = specs.get(entry.scope).copied() else {
                 continue;
             };
-            let language = (entry.language)();
-            let handler = (spec.build)(entry.scope, &language)?;
             if languages
                 .insert(
                     entry.scope,
                     RegisteredLanguage {
+                        scope: entry.scope,
                         name: entry.name,
-                        language,
-                        handler,
+                        language_fn: entry.language,
+                        language: OnceLock::new(),
+                        handler: OnceLock::new(),
                         spec,
                     },
                 )

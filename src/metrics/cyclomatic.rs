@@ -100,7 +100,9 @@ pub fn analyze(
         }
     }
 
-    contributions.sort_by_key(|item| (item.start_byte, item.kind.clone()));
+    contributions.sort_by(|left, right| {
+        (left.start_byte, left.kind.as_str()).cmp(&(right.start_byte, right.kind.as_str()))
+    });
     let score = contributions
         .iter()
         .map(|item| item.value.max(0) as usize)

@@ -50,12 +50,21 @@ pub(crate) fn children(node: Node<'_>) -> Vec<Node<'_>> {
 /// Collect the node and all named descendants in pre-order source traversal.
 pub(crate) fn collect_named_nodes(root: Node<'_>) -> Vec<Node<'_>> {
     let mut nodes = Vec::new();
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
-        nodes.push(node);
-        pending.extend(named_children(node).rev());
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
+        if node.is_named() {
+            nodes.push(node);
+        }
+        if cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return nodes;
+            }
+        }
     }
-    nodes
 }
 
 /// Collect byte ranges for all missing or error nodes under `root`.
@@ -64,15 +73,20 @@ pub(crate) fn collect_parse_errors(root: Node<'_>) -> Vec<Range<usize>> {
     if !root.has_error() {
         return errors;
     }
-    let mut pending = vec![root];
-    while let Some(node) = pending.pop() {
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
         if node.is_error() || node.is_missing() {
             errors.push(node.byte_range());
-        } else if node.has_error() {
-            pending.extend((0..node.child_count()).filter_map(|index| node.child(index)));
+        } else if node.has_error() && cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return errors;
+            }
         }
     }
-    errors
 }
 
 /// Retain only the first item for each distinct key while preserving order.

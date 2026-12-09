@@ -21,20 +21,29 @@ impl QueryFacts {
                 self.parents
                     .insert(node.id(), node.parent().map(|parent| parent.id()));
             }
-            if let Some(role) = analyzer.roles.get(&capture.index) {
+            if let Some(role) = analyzer
+                .roles
+                .get(capture.index as usize)
+                .copied()
+                .flatten()
+            {
                 match (role, node.child_count()) {
                     (SyntaxRole::Comment, _) | (SyntaxRole::Node, 0) => {
-                        self.events.extend(
-                            ranges::node_segments(node, included)
-                                .into_iter()
-                                .map(|range| event_range(*role, node, range)),
-                        );
+                        if ranges::fully_included(node, included) {
+                            self.events.push(event(role, node));
+                        } else {
+                            self.events.extend(
+                                ranges::node_segments(node, included)
+                                    .into_iter()
+                                    .map(|range| event_range(role, node, range)),
+                            );
+                        }
                     }
                     (SyntaxRole::Node, _) => {
-                        self.events.push(event(*role, node));
+                        self.events.push(event(role, node));
                     }
                     _ if ranges::fully_included(node, included) => {
-                        self.events.push(event(*role, node));
+                        self.events.push(event(role, node));
                     }
                     _ => {}
                 }

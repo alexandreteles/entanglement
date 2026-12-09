@@ -135,7 +135,9 @@ impl Worker {
                 captured.facts.semantic.structure_errors = errors;
             }
         }
-        remap_node_ids(&mut captured, &mut state.next_node_id);
+        if depth > 0 || !captured.injections.is_empty() {
+            remap_node_ids(&mut captured, &mut state.next_node_id);
+        }
         let requests = self.injection_requests(std::mem::take(&mut captured.injections))?;
         let excluded = excluded_ranges(&requests);
         let child_contexts = injection_contexts(

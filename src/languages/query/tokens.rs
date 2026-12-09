@@ -2,7 +2,7 @@ use tree_sitter::Node;
 
 use crate::metrics::halstead::{HalsteadToken, HalsteadTokenKind};
 
-use super::ranges::node_segments;
+use super::ranges::{fully_included, node_segments};
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct TokenRules {
@@ -17,50 +17,65 @@ pub(super) fn capture(
     rules: TokenRules,
 ) -> Vec<HalsteadToken> {
     let mut tokens = Vec::new();
-    let mut pending = vec![root];
     let has_errors = root.has_error();
-    while let Some(node) = pending.pop() {
+    let mut cursor = root.walk();
+    loop {
+        let node = cursor.node();
         let node_kind = node.kind();
-        if node.is_missing()
+        let skip = node.is_missing()
             || matches!(node_kind, "jsx_text" | "html_character_reference")
             || rules.skip_kinds.contains(&node_kind)
-            || (has_errors && node.child_count() == 0 && recovered_jsx_prose(node, source))
-        {
-            continue;
-        }
-        if node.child_count() != 0 {
-            pending.extend(
-                (0..node.child_count())
-                    .rev()
-                    .filter_map(|index| node.child(index)),
-            );
-            continue;
-        }
-        let kind = if rules.operator_kinds.contains(&node_kind) {
-            HalsteadTokenKind::Operator
-        } else if node.is_named() || recovered_jsx_attribute(node) {
-            HalsteadTokenKind::Operand
-        } else {
-            HalsteadTokenKind::Operator
-        };
-        tokens.extend(
-            node_segments(node, included)
-                .into_iter()
-                .filter_map(|range| {
-                    let token =
-                        std::str::from_utf8(source.get(range.start_byte..range.end_byte)?).ok()?;
-                    (!token.is_empty()).then(|| HalsteadToken {
+            || (has_errors && node.child_count() == 0 && recovered_jsx_prose(node, source));
+        if !skip {
+            if cursor.goto_first_child() {
+                continue;
+            }
+            let kind = if rules.operator_kinds.contains(&node_kind) {
+                HalsteadTokenKind::Operator
+            } else if node.is_named() || recovered_jsx_attribute(node) {
+                HalsteadTokenKind::Operand
+            } else {
+                HalsteadTokenKind::Operator
+            };
+            if fully_included(node, included) {
+                if let Some(token) = source
+                    .get(node.start_byte()..node.end_byte())
+                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                    && !token.is_empty()
+                {
+                    tokens.push(HalsteadToken {
                         kind,
                         token: token.to_owned(),
-                        start_byte: range.start_byte,
-                        end_byte: range.end_byte,
-                        line: range.start_point.row + 1,
-                    })
-                }),
-        );
+                        start_byte: node.start_byte(),
+                        end_byte: node.end_byte(),
+                        line: node.start_position().row + 1,
+                    });
+                }
+            } else {
+                tokens.extend(
+                    node_segments(node, included)
+                        .into_iter()
+                        .filter_map(|range| {
+                            let token =
+                                std::str::from_utf8(source.get(range.start_byte..range.end_byte)?)
+                                    .ok()?;
+                            (!token.is_empty()).then(|| HalsteadToken {
+                                kind,
+                                token: token.to_owned(),
+                                start_byte: range.start_byte,
+                                end_byte: range.end_byte,
+                                line: range.start_point.row + 1,
+                            })
+                        }),
+                );
+            }
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return tokens;
+            }
+        }
     }
-    tokens.sort_by_key(|item| (item.start_byte, item.end_byte));
-    tokens
 }
 
 /// Ignore bare-ampersand prose recovered directly under JSX markup.

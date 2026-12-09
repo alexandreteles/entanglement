@@ -57,12 +57,28 @@ impl Worker {
         choice: LanguageChoice,
     ) -> Result<ParsedFile> {
         let target = input::path_identity(path)?;
-        let aliases = previous
-            .filter(|file| file.facts.target == target)
-            .map_or_else(
-                || vec![path.to_path_buf()],
-                |file| file.facts.aliases.clone(),
-            );
+        self.analyze_selected_target(path, target, None, source, previous, edits, choice)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn analyze_selected_target(
+        &mut self,
+        path: &Path,
+        target: PathBuf,
+        explicit_aliases: Option<Vec<PathBuf>>,
+        source: Vec<u8>,
+        previous: Option<&ParsedFile>,
+        edits: &[InputEdit],
+        choice: LanguageChoice,
+    ) -> Result<ParsedFile> {
+        let aliases = explicit_aliases.unwrap_or_else(|| {
+            previous
+                .filter(|file| file.facts.target == target)
+                .map_or_else(
+                    || vec![path.to_path_buf()],
+                    |file| file.facts.aliases.clone(),
+                )
+        });
         let reusable = previous.filter(|file| {
             file.language == choice.id
                 && (!edits.is_empty() || file.facts.source.as_ref() == source)
@@ -127,8 +143,14 @@ impl Worker {
         included_ranges: &[TsRange],
         old_tree: Option<&Tree>,
     ) -> Result<Tree> {
-        let parser = self.parsers.entry(choice.id.clone()).or_default();
-        parser.set_language(&choice.language)?;
+        let parser = match self.parsers.get_mut(&choice.id) {
+            Some(parser) => parser,
+            None => {
+                let mut parser = Parser::new();
+                parser.set_language(&choice.language)?;
+                self.parsers.entry(choice.id.clone()).or_insert(parser)
+            }
+        };
         parser.set_included_ranges(included_ranges)?;
         parser
             .parse(source, old_tree)
@@ -164,9 +186,9 @@ impl Worker {
             return Ok(None);
         };
         let source = fs::read(&target)?;
-        let mut parsed = self.analyze_selected_source(path, source, None, &[], choice)?;
-        parsed.facts.target = target;
-        parsed.facts.aliases = aliases;
+        let path = path.to_path_buf();
+        let parsed =
+            self.analyze_selected_target(&path, target, Some(aliases), source, None, &[], choice)?;
         Ok(Some(parsed))
     }
 }

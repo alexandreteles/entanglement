@@ -6,33 +6,26 @@ use crate::metrics::halstead::{HalsteadToken, HalsteadTokenKind};
 /// lifetime names whole and dropping comments entirely.
 pub(super) fn capture(root: Node<'_>, source: &[u8]) -> Vec<HalsteadToken> {
     let mut tokens = Vec::new();
-    let mut pending = vec![root];
+    let mut cursor = root.walk();
 
-    while let Some(node) = pending.pop() {
+    loop {
+        let node = cursor.node();
         let kind = node.kind();
-        if is_ignored(kind) || node.is_missing() {
-            continue;
+        if !(is_ignored(kind) || node.is_missing()) {
+            if is_atomic_operand(kind) || is_identifier(kind) {
+                push_token(&mut tokens, node, source, HalsteadTokenKind::Operand);
+            } else if cursor.goto_first_child() {
+                continue;
+            } else {
+                push_token(&mut tokens, node, source, HalsteadTokenKind::Operator);
+            }
         }
-
-        if is_atomic_operand(kind) || is_identifier(kind) {
-            push_token(&mut tokens, node, source, HalsteadTokenKind::Operand);
-            continue;
-        }
-
-        if node.child_count() == 0 {
-            push_token(&mut tokens, node, source, HalsteadTokenKind::Operator);
-            continue;
-        }
-
-        for index in (0..node.child_count()).rev() {
-            if let Some(child) = node.child(index) {
-                pending.push(child);
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return tokens;
             }
         }
     }
-
-    tokens.sort_by_key(|token| (token.start_byte, token.end_byte));
-    tokens
 }
 
 fn is_ignored(kind: &str) -> bool {
