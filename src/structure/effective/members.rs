@@ -2,20 +2,16 @@ use super::*;
 
 pub(super) fn direct_members(facts: &[FileFacts]) -> BTreeMap<String, Vec<EffectiveMember>> {
     let mut members = BTreeMap::<String, Vec<EffectiveMember>>::new();
-    for fact in facts {
-        for store in &fact.contexts {
-            for record in store.semantic.structure.iter().filter(|record| {
-                !record.is_type && record.kind != "impl" && !record.owner.is_empty()
-            }) {
-                let Some(unit) = extract::type_owner(facts, fact, store, record.start) else {
-                    continue;
-                };
-                members
-                    .entry(unit.clone())
-                    .or_default()
-                    .push(direct_member(fact, store, record, unit));
-            }
-        }
+    for (_, fact, store, record) in extract::iter_records(facts).filter(|(_, _, _, record)| {
+        !record.is_type && record.kind != "impl" && !record.owner.is_empty()
+    }) {
+        let Some(unit) = extract::type_owner(facts, fact, store, record.start) else {
+            continue;
+        };
+        members
+            .entry(unit.clone())
+            .or_default()
+            .push(direct_member(fact, store, record, unit));
     }
     members
 }
@@ -80,46 +76,21 @@ pub(super) fn member_id(
     store: &SemanticStore,
     record: &SyntaxDeclaration,
 ) -> String {
-    let origin = format!(
-        "{}#{}:{}",
-        fact.analysis.path,
-        store
-            .semantic
-            .structure_language
-            .as_deref()
-            .unwrap_or("unknown"),
-        extract::qualified(record)
-    );
-    let origin = record
-        .member_kind
-        .as_ref()
-        .map_or(origin.clone(), |kind| format!("{origin}#{kind}"));
-    record
-        .impl_trait
-        .as_ref()
-        .map_or(origin.clone(), |trait_name| {
-            format!("{origin}@{trait_name}")
-        })
+    let mut origin = extract::record_id(fact, store, record);
+    if let Some(kind) = &record.member_kind {
+        origin.push('#');
+        origin.push_str(kind);
+    }
+    if let Some(trait_name) = &record.impl_trait {
+        origin.push('@');
+        origin.push_str(trait_name);
+    }
+    origin
 }
 
 pub(super) fn symbol_member(symbol: &SymbolId, facts: &[FileFacts]) -> Option<String> {
-    facts
-        .iter()
-        .find(|fact| fact.analysis.path == symbol.file)
-        .and_then(|fact| {
-            fact.contexts.iter().find_map(|store| {
-                store
-                    .semantic
-                    .structure
-                    .iter()
-                    .find(|record| {
-                        record.start <= symbol.start_byte
-                            && symbol.start_byte < record.end
-                            && record.name == symbol.name
-                    })
-                    .map(|record| member_id(fact, store, record))
-            })
-        })
+    let (fact, store, record) = extract::find_symbol_record(facts, symbol, |_| true)?;
+    Some(member_id(fact, store, record))
 }
 
 pub(super) fn symbol_unit(

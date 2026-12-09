@@ -26,8 +26,9 @@ pub(super) fn public(
         return false;
     }
     if language.contains("rust") {
-        let owner =
-            std::iter::successors(node.parent(), |ancestor| ancestor.parent()).find(|ancestor| {
+        let owner = crate::languages::syntax::ancestors(node)
+            .skip(1)
+            .find(|ancestor| {
                 matches!(
                     ancestor.kind(),
                     "trait_item" | "function_item" | "impl_item" | "source_file"

@@ -2,10 +2,10 @@ use super::*;
 
 pub(super) fn eligible(
     declaration: &EffectiveDeclaration,
-    records: &BTreeMap<String, TypeRecord<'_>>,
+    records: &BTreeMap<String, Declaration<'_>>,
     snapshot: &StructureSnapshot,
 ) -> bool {
-    let Some(record) = records.get(&declaration.unit) else {
+    let Some(record) = go_record(records, &declaration.unit) else {
         return false;
     };
     declaration.status != CoverageStatus::Unavailable
@@ -25,8 +25,8 @@ pub(super) fn eligible(
 }
 
 fn constraints_known(
-    record: &TypeRecord<'_>,
-    records: &BTreeMap<String, TypeRecord<'_>>,
+    record: &Declaration<'_>,
+    records: &BTreeMap<String, Declaration<'_>>,
     snapshot: &StructureSnapshot,
 ) -> bool {
     let mut visited = BTreeSet::new();
@@ -35,7 +35,7 @@ fn constraints_known(
         if !visited.insert(unit.clone()) {
             continue;
         }
-        let Some(record) = records.get(&unit) else {
+        let Some(record) = go_record(records, &unit) else {
             return false;
         };
         if record.store.semantic.structure_errors || has_generic_or_constraint_type(record) {
@@ -59,7 +59,7 @@ fn constraints_known(
     true
 }
 
-fn has_generic_or_constraint_type(record: &TypeRecord<'_>) -> bool {
+fn has_generic_or_constraint_type(record: &Declaration<'_>) -> bool {
     record.record.types.iter().any(|expression| {
         expression.form.contains("type_parameter")
             || expression.text.contains('~')
@@ -68,10 +68,11 @@ fn has_generic_or_constraint_type(record: &TypeRecord<'_>) -> bool {
 }
 
 fn direct_constraints_known(
-    record: &TypeRecord<'_>,
-    records: &BTreeMap<String, TypeRecord<'_>>,
+    record: &Declaration<'_>,
+    records: &BTreeMap<String, Declaration<'_>>,
     snapshot: &StructureSnapshot,
 ) -> bool {
+    let source_unit = extract::type_id(record.fact, record.store, record.record);
     record
         .record
         .types
@@ -82,11 +83,11 @@ fn direct_constraints_known(
                 .relationships
                 .iter()
                 .filter(|edge| {
-                    edge.source == extract::type_id(record.fact, record.store, record.record)
+                    edge.source == source_unit
                         && edge.kind == RelationshipKind::Compose
                         && edge.resolution == ResolutionStatus::Resolved
                 })
-                .filter_map(|edge| records.get(&edge.target))
+                .filter_map(|edge| go_record(records, &edge.target))
                 .any(|target| {
                     target.record.kind == "interface" && target.record.name == expression.text
                 })
