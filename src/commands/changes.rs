@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use tree_sitter::InputEdit;
 
 use super::patch_paths::PatchPaths;
@@ -13,20 +16,20 @@ impl PatchChange {
     /// Compare reports and function changes for this file change.
     pub(super) fn compare(
         self,
-        before: &[model::FileFacts],
-        after: &[model::FileFacts],
+        before: &HashMap<PathBuf, model::FileFacts>,
+        after: &HashMap<&Path, &model::FileFacts>,
         selection: Selection,
     ) -> model::FilePatchAnalysis {
         let old_facts = self
             .paths
             .old_target
-            .as_ref()
-            .and_then(|target| before.iter().find(|file| file.target == *target));
+            .as_deref()
+            .and_then(|target| before.get(target));
         let new_facts = self
             .paths
             .new_target
-            .as_ref()
-            .and_then(|target| after.iter().find(|file| file.target == *target));
+            .as_deref()
+            .and_then(|target| after.get(target).copied());
         let old = old_facts.map(|file| file.analysis.clone());
         let new = new_facts.map(|file| file.analysis.clone());
         model::FilePatchAnalysis {

@@ -52,8 +52,8 @@ pub(super) fn resolve(
     facts: &[FileFacts],
     snapshot: &Snapshot,
     graph: &ProgramGraph<'_>,
+    cache: &mut super::kotlin::ProjectCache,
 ) -> Vec<Vec<ReferenceAnalysis>> {
-    let mut cache = super::kotlin::ProjectCache::default();
     let homogeneous = facts.iter().all(|fact| {
         let native = Strategy {
             family: fact.resolution_family,
@@ -65,7 +65,7 @@ pub(super) fn resolve(
         })
     });
     if homogeneous {
-        return super::resolve_references(graph.files(), snapshot, graph, &mut cache);
+        return super::resolve_references(graph.files(), snapshot, graph, cache);
     }
     let mut strategies = Vec::<Strategy>::new();
     for strategy in facts
@@ -98,12 +98,8 @@ pub(super) fn resolve(
             })
             .collect();
         let projected_graph = graph.project(projected);
-        let resolved = super::resolve_references(
-            projected_graph.files(),
-            snapshot,
-            &projected_graph,
-            &mut cache,
-        );
+        let resolved =
+            super::resolve_references(projected_graph.files(), snapshot, &projected_graph, cache);
         for (file_index, (fact, resolutions)) in facts.iter().zip(resolved).enumerate() {
             let view = FileFactsView::new(fact);
             let indices = view

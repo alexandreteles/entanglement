@@ -15,7 +15,7 @@ pub(crate) struct SourceContext {
 
 /// Project evidence belongs to one resolution snapshot, never to a global cache.
 #[derive(Default)]
-pub(in crate::resolver) struct ProjectCache {
+pub(crate) struct ProjectCache {
     modules: HashMap<PathBuf, Vec<(String, PathBuf)>>,
     scripts: HashMap<PathBuf, build::BuildFacts>,
 }

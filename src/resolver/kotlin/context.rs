@@ -10,7 +10,7 @@ mod source;
 
 pub(super) use dependencies::{conventional_source_edge, source_set_reaches};
 use dependencies::{project_dependencies, transitive_closure};
-pub(in crate::resolver) use source::ProjectCache;
+pub(crate) use source::ProjectCache;
 pub(super) use source::SourceContext;
 use source::source_context;
 
@@ -66,7 +66,6 @@ impl<'a> Index<'a> {
         let (candidates, by_name) = indexed_candidates(&sources, graph);
         Self {
             graph,
-            snapshot,
             sources,
             candidates,
             by_name,

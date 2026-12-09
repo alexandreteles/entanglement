@@ -81,18 +81,22 @@ struct Index {
     import_targets: Vec<Vec<Target>>,
 }
 
+pub(crate) type KotlinProjectCache = kotlin::ProjectCache;
+
 /// Resolve references in all facts and store their results in each analysis.
 ///
 /// Call this after all files have been parsed. The function sorts symbols and
 /// ambiguity results to keep output stable. Only statically proven execution
-/// targets become call-graph edges.
+/// targets become call-graph edges. Returns the populated Kotlin project cache
+/// so structural analysis can reuse parsed Gradle build scripts.
 pub(crate) fn resolve_with_snapshot(
     facts: &mut [FileFacts],
     selection: crate::metrics::selection::Selection,
     snapshot: &crate::snapshot::Snapshot,
-) {
+) -> KotlinProjectCache {
+    let mut kotlin_cache = kotlin::ProjectCache::default();
     let graph = ProgramGraph::new(facts);
-    let resolutions = strategies::resolve(facts, snapshot, &graph);
+    let resolutions = strategies::resolve(facts, snapshot, &graph, &mut kotlin_cache);
     let calls = selection
         .includes(crate::metrics::selection::Metric::Cogc)
         .then(|| graph.confirmed_relations(&resolutions));
@@ -104,6 +108,7 @@ pub(crate) fn resolve_with_snapshot(
     if let Some(calls) = calls {
         crate::metrics::recursion::annotate(facts, &calls, &snapshot.csharp);
     }
+    kotlin_cache
 }
 
 fn resolve_references(
@@ -114,23 +119,23 @@ fn resolve_references(
 ) -> Vec<Vec<ReferenceAnalysis>> {
     let mut index = Index::new(graph);
     index.resolve_imports();
-    let file_resolutions = files::resolve(facts, graph);
-    let kotlin_resolutions = kotlin::resolve(facts, snapshot, graph, kotlin_cache);
-    let package_resolutions = packages::resolve(facts, snapshot, graph);
-    let php_resolutions = php::resolve(facts, snapshot, graph);
-    let c_resolutions = c_family::resolve(facts, &snapshot.c_project);
-    let csharp_resolutions = csharp::resolve(facts, &snapshot.csharp);
+    let mut file_resolutions = files::resolve(facts, graph);
+    let mut kotlin_resolutions = kotlin::resolve(facts, snapshot, graph, kotlin_cache);
+    let mut package_resolutions = packages::resolve(facts, snapshot, graph);
+    let mut php_resolutions = php::resolve(facts, snapshot, graph);
+    let mut c_resolutions = c_family::resolve(facts, &snapshot.c_project);
+    let mut csharp_resolutions = csharp::resolve(facts, &snapshot.csharp);
     facts
         .iter()
         .enumerate()
         .map(|(file_index, fact)| {
             let resolved = file_resolutions[file_index]
-                .as_ref()
-                .or(kotlin_resolutions[file_index].as_ref())
-                .or(php_resolutions[file_index].as_ref())
-                .or(c_resolutions[file_index].as_ref())
-                .or(csharp_resolutions[file_index].as_ref())
-                .or(package_resolutions[file_index].as_ref());
+                .take()
+                .or_else(|| kotlin_resolutions[file_index].take())
+                .or_else(|| php_resolutions[file_index].take())
+                .or_else(|| c_resolutions[file_index].take())
+                .or_else(|| csharp_resolutions[file_index].take())
+                .or_else(|| package_resolutions[file_index].take());
             resolve_fact(&index, file_index, fact, resolved)
         })
         .collect::<Vec<_>>()
@@ -140,10 +145,10 @@ fn resolve_fact(
     index: &Index,
     file_index: usize,
     fact: &FileFactsView<'_>,
-    resolved: Option<&Vec<ReferenceAnalysis>>,
+    resolved: Option<Vec<ReferenceAnalysis>>,
 ) -> Vec<ReferenceAnalysis> {
     if let Some(resolved) = resolved {
-        return resolved.clone();
+        return resolved;
     }
     if fact.resolution_family != crate::languages::ResolutionFamily::RustCrates {
         return Vec::new();
@@ -204,14 +209,16 @@ pub(crate) struct StructuralResolver<'a> {
     facts: &'a [FileFacts],
     graph: ProgramGraph<'a>,
     views: Vec<FileFactsView<'a>>,
+    kotlin_cache: std::sync::Mutex<kotlin::ProjectCache>,
 }
 
 impl<'a> StructuralResolver<'a> {
-    pub(crate) fn new(facts: &'a [FileFacts]) -> Self {
+    pub(crate) fn new(facts: &'a [FileFacts], kotlin_cache: KotlinProjectCache) -> Self {
         Self {
             facts,
             graph: ProgramGraph::new(facts),
             views: facts.iter().map(FileFactsView::new).collect(),
+            kotlin_cache: std::sync::Mutex::new(kotlin_cache),
         }
     }
 
@@ -248,10 +255,12 @@ impl<'a> StructuralResolver<'a> {
         snapshot: &crate::snapshot::Snapshot,
     ) -> Vec<StructuralMemberSelection> {
         let mut selections = php::structural_members(&self.graph, snapshot);
+        let mut cache = self.kotlin_cache.lock().expect("kotlin cache lock");
         selections.extend(kotlin::structural_members(
             &self.views,
             &self.graph,
             snapshot,
+            &mut cache,
         ));
         selections
     }

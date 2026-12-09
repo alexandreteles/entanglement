@@ -39,17 +39,13 @@ impl Index<'_> {
         }
         let _inference = arguments.evidence.begin_inference()?;
         let mut inferred = arguments.arguments.to_vec();
-        let source = self
-            .snapshot
-            .read(self.graph.file(file).target)
-            .ok()
-            .flatten();
+        let source = Some(self.graph.file(file).source.as_ref());
         for argument in inferred
             .iter_mut()
             .filter(|argument| !argument.is_lambda && argument.type_name.is_none())
         {
             argument.type_name = self
-                .infer_identifier_argument(file, reference, argument, source.as_deref())
+                .infer_identifier_argument(file, reference, argument, source)
                 .or_else(|| self.infer_call_argument_type(file, reference, argument));
         }
         let inferred = Rc::new(inferred);
