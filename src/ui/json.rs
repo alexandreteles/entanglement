@@ -114,7 +114,9 @@ impl Serialize for FilteredFile<'_> {
             },
         )?;
         map.serialize_entry("injections", &self.file.injections)?;
-        map.serialize_entry("resolution", &self.file.resolution)?;
+        if selection.needs_resolution() {
+            map.serialize_entry("resolution", &self.file.resolution)?;
+        }
         map.end()
     }
 }

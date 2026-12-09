@@ -124,6 +124,7 @@ impl Worker {
                 crate::languages::CaptureOptions {
                     tokens: self.selection.needs_halstead(),
                     structure,
+                    semantic: self.selection.needs_resolution(),
                 },
             )?,
         };

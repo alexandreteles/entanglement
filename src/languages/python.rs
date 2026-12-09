@@ -54,7 +54,11 @@ impl LanguageHandler for Analyzer {
             }
         }
 
-        let semantic = facts::capture(root, &nodes, source);
+        let semantic = if options.semantic {
+            facts::capture(root, &nodes, source)
+        } else {
+            super::SemanticStore::default()
+        };
         Ok(CapturedTree::from(shared).with_semantics(semantic))
     }
 }

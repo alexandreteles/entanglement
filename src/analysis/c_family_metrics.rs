@@ -66,6 +66,7 @@ pub(super) fn recover(
         crate::languages::CaptureOptions {
             tokens: false,
             structure: worker.selection.includes(Metric::Structure),
+            semantic: worker.selection.needs_resolution(),
         },
     )?;
     projection.semantic(&mut captured.facts);

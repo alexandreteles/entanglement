@@ -51,7 +51,11 @@ impl LanguageHandler for Analyzer {
     fn capture(&self, tree: &Tree, source: &[u8], options: CaptureOptions) -> Result<CapturedTree> {
         let mut captured = CapturedTree::from(self.0.capture(tree, source, options.tokens));
         scopes::complete(tree.root_node(), source, &mut captured);
-        captured.facts = facts::capture(tree.root_node(), source, &captured.functions);
+        if options.semantic {
+            captured.facts = facts::capture(tree.root_node(), source, &captured.functions);
+        } else {
+            captured.facts.semantic.csharp = Some(Default::default());
+        }
         let ranges = tree.included_ranges();
         let directives = conditional::lines(tree.root_node(), source)
             .into_iter()

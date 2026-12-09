@@ -91,7 +91,11 @@ impl LanguageHandler for Analyzer {
             shared.tokens = tokens::capture(root, source, scope_index.contexts());
         }
 
-        let semantic = facts::capture(&scope_index);
+        let semantic = if options.semantic {
+            facts::capture(&scope_index)
+        } else {
+            super::SemanticStore::default()
+        };
         let mut captured = CapturedTree::from(shared).with_semantics(semantic);
         captured.facts.semantic.resolution_family = Some(ResolutionFamily::KotlinModules);
         captured.facts.semantic.file_module_rules = LANGUAGE_SPEC.file_module_rules;
